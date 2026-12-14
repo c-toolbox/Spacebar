@@ -1,42 +1,51 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type RefObject,useEffect, useRef } from 'react'
 
-import type { Track } from '../lib/types'
-
-import { AudioEngine, INITIAL_PLAYER_STATE, type PlayerState } from './audioEngine'
+import { AudioEngine, type StateUpdater } from './audioEngine'
+import { YouTubeEngine } from './youtubeEngine'
 
 /**
- * React binding for the {@link AudioEngine}. The engine is created inside an
- * effect (and disposed on unmount) so that no impure work happens during
- * render; the hook only exposes stable callbacks and the player state.
+ * Creates an {@link AudioEngine} bound to the given state updater and
+ * disposes it on unmount. The engine is created inside an effect (so no
+ * impure work happens during render) and exposed through a ref, following
+ * the standard "external store" pattern.
  */
-export function usePlayer() {
-  const [state, setState] = useState<PlayerState>(INITIAL_PLAYER_STATE)
+export function useAudioPlayer(setState: StateUpdater): RefObject<AudioEngine | null> {
   const engineRef = useRef<AudioEngine | null>(null)
 
   useEffect(() => {
-    const engine = new AudioEngine(setState)
-    engineRef.current = engine
+    const created = new AudioEngine(setState)
+    engineRef.current = created
     return () => {
-      engine.dispose()
+      created.dispose()
       engineRef.current = null
     }
-  }, [])
+  }, [setState])
 
-  const play = useCallback((track: Track) => {
-    engineRef.current?.play(track)
-  }, [])
+  return engineRef
+}
 
-  const stop = useCallback(() => {
-    engineRef.current?.stop()
-  }, [])
+/**
+ * Creates a {@link YouTubeEngine} bound to the given state updater and
+ * mounts its hidden player into the container element.
+ */
+export function useYouTubePlayer(
+  setState: StateUpdater,
+  containerRef: RefObject<HTMLDivElement | null>
+): RefObject<YouTubeEngine | null> {
+  const engineRef = useRef<YouTubeEngine | null>(null)
 
-  const setVolume = useCallback((level: number) => {
-    engineRef.current?.setVolume(level)
-  }, [])
+  useEffect(() => {
+    const created = new YouTubeEngine(setState)
+    const container = containerRef.current
+    if (container !== null) {
+      created.attach(container)
+    }
+    engineRef.current = created
+    return () => {
+      created.dispose()
+      engineRef.current = null
+    }
+  }, [setState, containerRef])
 
-  const seek = useCallback((time: number) => {
-    engineRef.current?.seek(time)
-  }, [])
-
-  return { state, play, stop, setVolume, seek }
+  return engineRef
 }

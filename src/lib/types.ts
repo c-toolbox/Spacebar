@@ -22,7 +22,7 @@ export interface LocalTrack extends TrackBase {
 export interface YouTubeTrack extends TrackBase {
   kind: 'youtube'
   videoId: string
-  startSeconds?: number
+  startSeconds?: number | undefined
   chapters: Chapter[]
 }
 

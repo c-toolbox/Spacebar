@@ -1,3 +1,4 @@
+import { prettify } from './format'
 import type { LocalTrack, Playlist } from './types'
 
 /**
@@ -25,19 +26,6 @@ const ART_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'] as const
 
 function toPosix(path: string): string {
   return path.replace(/\\/g, '/')
-}
-
-/** `my_cool_track` -> `My Cool Track`, `01` -> `Track 01`. */
-function prettify(name: string): string {
-  const spaced = name.replace(/[-_]+/g, ' ').trim()
-  if (/^\d+$/.test(spaced)) {
-    return `Track ${spaced}`
-  }
-  return spaced
-    .split(' ')
-    .filter(Boolean)
-    .map((word) => (word[0] !== undefined ? `${word[0].toUpperCase()}${word.slice(1)}` : word))
-    .join(' ')
 }
 
 function findArtUrl(basePath: string): string | undefined {

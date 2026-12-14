@@ -13,3 +13,16 @@ export function formatTime(seconds: number): string {
   }
   return `${minutes}:${secondsPart}`
 }
+
+/** `my_cool_track` -> `My Cool Track`, `01` -> `Track 01`. */
+export function prettify(name: string): string {
+  const spaced = name.replace(/[-_]+/g, ' ').trim()
+  if (/^\d+$/.test(spaced)) {
+    return `Track ${spaced}`
+  }
+  return spaced
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => (word[0] !== undefined ? `${word[0].toUpperCase()}${word.slice(1)}` : word))
+    .join(' ')
+}

@@ -1,7 +1,7 @@
 import type { AudioUrlTrack, LocalTrack, Track } from '../lib/types'
 
 /** Crossfade duration, like the original site (1.5 s). */
-const FADE_MS = 1500
+export const FADE_MS = 1500
 /** The volume control is a 0–10 scale (N / L / M / H zones). */
 export const MAX_VOLUME_LEVEL = 10
 
@@ -35,6 +35,8 @@ interface Fade {
 
 type StateUpdater = (updater: (state: PlayerState) => PlayerState) => void
 
+export type { StateUpdater }
+
 /**
  * Audio engine for local files and direct audio URLs.
  *
@@ -51,10 +53,34 @@ export class AudioEngine {
   private readonly fades = new Map<HTMLAudioElement, Fade>()
   private rafId = 0
   private volume = INITIAL_PLAYER_STATE.volume
+  private crossfadeTarget: (() => void) | null = null
   private readonly setState: StateUpdater
 
   constructor(setState: StateUpdater) {
     this.setState = setState
+  }
+
+  /**
+   * Registers the other playback engine so that starting a track here fades
+   * the other one out (and vice versa).
+   */
+  setCrossfadeTarget(target: (() => void) | null): void {
+    this.crossfadeTarget = target
+  }
+
+  /** Fades the current track out without releasing it to the other engine. */
+  fadeOut(): void {
+    const audio = this.activeAudio
+    if (audio !== null) {
+      this.startFade(audio, 0, () => {
+        this.releaseAudio(audio)
+        if (audio === this.activeAudio) {
+          this.activeAudio = null
+          this.currentTrack = null
+        }
+      })
+    }
+    this.setState((s) => ({ ...s, isPlaying: false }))
   }
 
   play(track: Track): void {
@@ -200,6 +226,7 @@ export class AudioEngine {
         if (outgoing !== null && outgoing !== incoming) {
           this.startFade(outgoing, 0, () => this.releaseAudio(outgoing))
         }
+        this.crossfadeTarget?.()
       },
       () => {
         this.setState((s) => ({

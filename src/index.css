@@ -83,6 +83,21 @@ body {
   width: 220px;
 }
 
+.add-track-input {
+  flex: 1;
+  min-inline-size: 12rem;
+}
+
+/* Hidden host for the YouTube IFrame player (audio only, off-screen). */
+.youtube-host {
+  position: absolute;
+  inset-inline-start: -10000px;
+  top: 0;
+  width: 320px;
+  height: 180px;
+  overflow: hidden;
+}
+
 /* Visually hidden but available to assistive technology. */
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important;

@@ -1,0 +1,3 @@
+# YouTube playlist — one URL per line.
+# Supported shapes: watch?v=, youtu.be/, shorts/, embed/, live/ (plus ?t= start times).
+# Blank lines and lines starting with # are ignored.
