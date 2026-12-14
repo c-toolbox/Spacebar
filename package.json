@@ -12,6 +12,9 @@
   },
   "prettier": "@openspace/shared-configs/prettier",
   "dependencies": {
+    "@mantine/core": "^9.9.1",
+    "@mantine/hooks": "^9.9.1",
+    "@tabler/icons-react": "^3.58.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
