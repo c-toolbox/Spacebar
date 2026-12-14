@@ -78,3 +78,332 @@ body {
     border-block-start: 1px solid var(--mantine-color-dark-5);
   }
 }
+
+.playlist-select {
+  width: 220px;
+}
+
+/* Visually hidden but available to assistive technology. */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Track grid: responsive square tiles. */
+.track-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track-grid > li {
+  display: flex;
+}
+
+/* Track tile: dimmed until active, like the original site. */
+.track-tile {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 0.5rem;
+  overflow: clip;
+  background-color: var(--mantine-color-dark-7);
+  cursor: pointer;
+  opacity: 0.35;
+  transition:
+    opacity 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.track-tile:hover {
+  opacity: 0.8;
+}
+
+.track-tile:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--mantine-color-blue-filled);
+  outline-offset: 2px;
+}
+
+.track-tile--active {
+  opacity: 1;
+  border-color: var(--mantine-color-blue-filled);
+}
+
+.track-tile-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.track-tile-art--placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--mantine-color-dark-2);
+}
+
+/* Progress bar under the active tile (native <progress>). */
+.track-tile-progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  block-size: 6px;
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  background: var(--mantine-color-dark-4);
+}
+
+.track-tile-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.track-tile-progress::-webkit-progress-value {
+  background: var(--mantine-color-blue-filled);
+  transition: inline-size 0.3s linear;
+}
+
+.track-tile-progress::-moz-progress-bar {
+  background: var(--mantine-color-blue-filled);
+}
+
+/* Loading pulse on the tile being fetched. */
+.track-tile-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.track-tile-loading::after {
+  content: '';
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--mantine-color-dark-3);
+  border-block-start-color: var(--mantine-color-blue-filled);
+  animation: tile-spin 0.8s linear infinite;
+}
+
+@keyframes tile-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-tile-loading::after {
+    animation-duration: 3s;
+  }
+}
+
+/* Volume control: native range input with the original site's color zones
+   (N gray / L green / M yellow-green / H yellow), vertical on wide screens. */
+.volume {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: 100%;
+}
+
+.volume-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dark-2);
+}
+
+.volume-value {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--mantine-color-dark-0);
+}
+
+.volume-slider {
+  --volume-track-size: 14px;
+  --volume-thumb-size: 20px;
+  --volume-zones: linear-gradient(
+    to top,
+    #646464 0 10%,
+    #19ff19 10% 50%,
+    #e1ff19 50% 80%,
+    #ffd219 80% 100%
+  );
+
+  appearance: none;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  width: var(--volume-track-size);
+  height: min(52vh, 400px);
+  writing-mode: vertical-lr;
+  direction: rtl; /* level 0 at the bottom, like the original */
+}
+
+.volume-slider::-webkit-slider-runnable-track {
+  inline-size: 100%;
+  block-size: var(--volume-track-size);
+  border: 0;
+  border-radius: 999px;
+  background: var(--volume-zones);
+}
+
+.volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--volume-thumb-size);
+  block-size: var(--volume-thumb-size);
+  margin-block-start: calc((var(--volume-track-size) - var(--volume-thumb-size)) / 2);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--mantine-color-dark-9);
+}
+
+.volume-slider::-moz-range-track {
+  inline-size: 100%;
+  block-size: var(--volume-track-size);
+  border: 0;
+  border-radius: 999px;
+  background: var(--volume-zones);
+}
+
+.volume-slider::-moz-range-thumb {
+  inline-size: var(--volume-thumb-size);
+  block-size: var(--volume-thumb-size);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--mantine-color-dark-9);
+}
+
+.volume-slider:focus-visible {
+  outline: 2px solid var(--mantine-color-blue-filled);
+  outline-offset: 4px;
+}
+
+@media (max-width: 48em) {
+  .volume-slider {
+    --volume-zones: linear-gradient(
+      to right,
+      #646464 0 10%,
+      #19ff19 10% 50%,
+      #e1ff19 50% 80%,
+      #ffd219 80% 100%
+    );
+
+    writing-mode: horizontal-tb;
+    direction: ltr;
+    width: min(60vw, 320px);
+    height: var(--volume-track-size);
+  }
+}
+
+/* Now playing bar. */
+.now-playing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--mantine-color-dark-5);
+  border-radius: 0.5rem;
+  background-color: var(--mantine-color-dark-8);
+}
+
+.now-playing-stop {
+  margin-inline-start: auto;
+}
+
+.now-playing-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Seek slider (native range input). */
+.seek-slider {
+  --seek-track-size: 6px;
+  --seek-thumb-size: 14px;
+  --seek-fill: var(--mantine-color-blue-filled);
+  --seek-track: var(--mantine-color-dark-4);
+  --seek-progress: 0%;
+
+  appearance: none;
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  height: 24px;
+}
+
+.seek-slider::-webkit-slider-runnable-track {
+  block-size: var(--seek-track-size);
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--seek-fill) var(--seek-progress),
+    var(--seek-track) var(--seek-progress)
+  );
+}
+
+.seek-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--seek-thumb-size);
+  block-size: var(--seek-thumb-size);
+  margin-block-start: calc((var(--seek-track-size) - var(--seek-thumb-size)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--seek-fill);
+}
+
+.seek-slider::-moz-range-track {
+  block-size: var(--seek-track-size);
+  border: 0;
+  border-radius: 999px;
+  background: var(--seek-track);
+}
+
+.seek-slider::-moz-range-progress {
+  block-size: var(--seek-track-size);
+  border-radius: 999px;
+  background: var(--seek-fill);
+}
+
+.seek-slider::-moz-range-thumb {
+  inline-size: var(--seek-thumb-size);
+  block-size: var(--seek-thumb-size);
+  border: 0;
+  border-radius: 50%;
+  background: var(--seek-fill);
+}
+
+.seek-slider:focus-visible {
+  outline: 2px solid var(--seek-fill);
+  outline-offset: 4px;
+}
+
+.seek-slider:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

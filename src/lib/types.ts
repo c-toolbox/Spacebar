@@ -1,0 +1,40 @@
+/** A single chapter marker inside a YouTube video description. */
+export interface Chapter {
+  /** Start offset in seconds. */
+  time: number
+  title: string
+}
+
+interface TrackBase {
+  id: string
+  title: string
+  playlist: string
+}
+
+/** An audio file discovered under `src/music/<playlist>/`. */
+export interface LocalTrack extends TrackBase {
+  kind: 'local'
+  url: string
+  artUrl?: string
+}
+
+/** A YouTube video, either from `src/music/youtube.txt` or added at runtime. */
+export interface YouTubeTrack extends TrackBase {
+  kind: 'youtube'
+  videoId: string
+  startSeconds?: number
+  chapters: Chapter[]
+}
+
+/** A direct audio file URL added at runtime (temporary). */
+export interface AudioUrlTrack extends TrackBase {
+  kind: 'audio-url'
+  url: string
+}
+
+export type Track = LocalTrack | YouTubeTrack | AudioUrlTrack
+
+export interface Playlist {
+  name: string
+  tracks: Track[]
+}
