@@ -1,4 +1,4 @@
-import { type FormEvent,useState } from 'react'
+import {type FormEvent,useState} from 'react'
 import {
   Button,
   Center,
@@ -7,33 +7,44 @@ import {
   PasswordInput,
   Stack,
   Text,
-  Title,
+  Title
 } from '@mantine/core'
 
-import { LockIcon } from '../icons'
+import {LockIcon} from '../icons'
+import {type Role,storeAuth} from '../lib/api'
 
 interface PasswordGateProps {
+  /** Normal password: playback, queue and adding tracks. */
   password: string
-  onSuccess: () => void
+  /** Admin password: additionally unlocks playlist management. */
+  adminPassword: string
+  onSuccess: (role: Role) => void
 }
 
 /**
  * Full-screen password gate shown before the player when a password is
- * configured via `VITE_PASSWORD` in `.env`. The unlock is kept in
- * sessionStorage, so a refresh within the session doesn't ask again.
+ * configured via `VITE_PASSWORD` / `VITE_ADMIN_PASSWORD` in `.env`.
+ * The admin password unlocks playlist management on top of the normal
+ * features. The unlock (role + password) is kept in sessionStorage, so a
+ * refresh within the session doesn't ask again.
  */
-export function PasswordGate({ password, onSuccess }: PasswordGateProps) {
+export function PasswordGate({password, adminPassword, onSuccess}: PasswordGateProps) {
   const [value, setValue] = useState('')
   const [error, setError] = useState(false)
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (value === password) {
-      sessionStorage.setItem('openspace-music-auth', 'granted')
-      onSuccess()
-    } else {
-      setError(true)
+    if (adminPassword !== '' && value === adminPassword) {
+      storeAuth('admin', value)
+      onSuccess('admin')
+      return
     }
+    if (password !== '' && value === password) {
+      storeAuth('user', value)
+      onSuccess('user')
+      return
+    }
+    setError(true)
   }
 
   return (

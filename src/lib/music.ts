@@ -1,4 +1,5 @@
-import { prettify } from './format'
+import {api, type CustomTrack} from './api'
+import {prettify} from './format'
 import type {
   AudioUrlTrack,
   Chapter,
@@ -26,9 +27,10 @@ import {
  * all that is needed to add a track or a whole new playlist.
  *
  * On top of the built-in playlists (folders + `youtube.txt`) the user can
- * create temporary playlists at runtime and add YouTube / direct-URL tracks
- * to any playlist. Runtime changes live in memory only — nothing is written
- * to the music folder.
+ * create custom playlists at runtime and add YouTube / direct-URL tracks to
+ * any playlist. Custom playlists and their tracks are persisted on the
+ * server (data/playlists.json); tracks added to built-in playlists live in
+ * memory only — nothing is written to the music folder.
  */
 const audioUrls = import.meta.glob('../music/**/*.{mp3,ogg,flac,wav,m4a,webm}', {
   eager: true,
@@ -233,7 +235,7 @@ let playlists: Playlist[] = [
 ].sort((a, b) => a.name.localeCompare(b.name))
 
 let snapshot: Playlist[] = playlists
-let tempCounter = 0
+let customLoaded = false
 const listeners = new Set<() => void>()
 
 function refresh(): void {
@@ -256,29 +258,138 @@ export function getPlaylistsSnapshot(): Playlist[] {
   return snapshot
 }
 
-/** Creates a new temporary (in-memory, unsaved) playlist. */
-export function createPlaylist(name = 'New playlist'): Playlist {
-  const playlist: Playlist = {
-    id: `temp:${++tempCounter}`,
-    name,
-    builtIn: false,
-    tracks: []
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message !== '') {
+    return error.message
   }
-  playlists = [...playlists, playlist]
-  refresh()
-  return playlist
+  return 'Could not reach the server'
 }
 
-/** Renames a playlist (usually a temporary one). */
-export function renamePlaylist(id: string, name: string): void {
+/** Hydrates a server-stored track into a playable track. */
+function hydrateTrack(track: CustomTrack, playlistName: string): Track {
+  if (track.kind === 'youtube' && typeof track.videoId === 'string') {
+    const youtubeTrack: YouTubeTrack = {
+      id: `youtube:${track.videoId}`,
+      kind: 'youtube',
+      videoId: track.videoId,
+      artUrl: youtubeThumbnailUrl(track.videoId),
+      title: track.title,
+      playlist: playlistName,
+      chapters: []
+    }
+    if (typeof track.startSeconds === 'number') {
+      youtubeTrack.startSeconds = track.startSeconds
+    }
+    return youtubeTrack
+  }
+  return {
+    id: `url:${track.url}`,
+    kind: 'audio-url',
+    url: track.url ?? '',
+    title: track.title,
+    playlist: playlistName
+  }
+}
+
+/**
+ * Loads the custom playlists stored on the server (data/playlists.json).
+ * Safe to call more than once (React StrictMode); the fetch happens once.
+ */
+export function loadCustomPlaylists(): Promise<void> {
+  if (customLoaded) {
+    return Promise.resolve()
+  }
+  customLoaded = true
+  return api
+    .getPlaylists()
+    .then((stored) => {
+      const custom: Playlist[] = stored.map((p) => ({
+        id: p.id,
+        name: p.name,
+        builtIn: false,
+        tracks: p.tracks.map((t) => hydrateTrack(t, p.name))
+      }))
+      playlists = [...playlists, ...custom]
+      refresh()
+    })
+    .catch((error: unknown) => {
+      console.error('Could not load custom playlists:', error)
+    })
+}
+
+/**
+ * Creates a new playlist on the server (data/playlists.json). The name is
+ * uniquified against the existing playlists ("New playlist 2", ...).
+ */
+export function createPlaylist(name = 'New playlist'): Promise<Playlist | {error: string}> {
+  const base = name.trim() === '' ? 'New playlist' : name.trim()
+  let candidate = base
+  let index = 2
+  while (playlists.some((p) => p.name.toLowerCase() === candidate.toLowerCase())) {
+    candidate = `${base} ${index}`
+    index += 1
+  }
+  return api
+    .createPlaylist(candidate)
+    .then((created) => {
+      const playlist: Playlist = {
+        id: created.id,
+        name: created.name,
+        builtIn: false,
+        tracks: created.tracks.map((t) => hydrateTrack(t, created.name))
+      }
+      playlists = [...playlists, playlist]
+      refresh()
+      return playlist
+    })
+    .catch((error: unknown) => ({error: errorMessage(error)}))
+}
+
+/** Renames a custom playlist on the server. */
+export function renamePlaylist(id: string, name: string): Promise<{error?: string}> {
+  const playlist = playlists.find((p) => p.id === id)
+  if (playlist === undefined || playlist.builtIn) {
+    return Promise.resolve({error: 'This playlist cannot be renamed'})
+  }
   const trimmed = name.trim()
   if (trimmed === '') {
-    return
+    return Promise.resolve({error: 'Give the playlist a name first'})
   }
-  playlists = playlists.map((playlist) =>
-    playlist.id === id ? { ...playlist, name: trimmed } : playlist
-  )
-  refresh()
+  if (playlists.some((p) => p.id !== id && p.name.toLowerCase() === trimmed.toLowerCase())) {
+    return Promise.resolve({error: 'A playlist with this name already exists'})
+  }
+  return api
+    .renamePlaylist(id, trimmed)
+    .then((renamed) => {
+      playlists = playlists.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              name: renamed.name,
+              tracks: p.tracks.map((t) => ({...t, playlist: renamed.name}))
+            }
+          : p
+      )
+      refresh()
+      return {}
+    })
+    .catch((error: unknown) => ({error: errorMessage(error)}))
+}
+
+/** Deletes a custom playlist from the server. */
+export function deletePlaylist(id: string): Promise<{error?: string}> {
+  const playlist = playlists.find((p) => p.id === id)
+  if (playlist === undefined || playlist.builtIn) {
+    return Promise.resolve({error: 'This playlist cannot be deleted'})
+  }
+  return api
+    .deletePlaylist(id)
+    .then(() => {
+      playlists = playlists.filter((p) => p.id !== id)
+      refresh()
+      return {}
+    })
+    .catch((error: unknown) => ({error: errorMessage(error)}))
 }
 
 /**
@@ -310,9 +421,18 @@ export function addYouTubeTrack(
     chapters: []
   }
   playlists = playlists.map((p) =>
-    p.id === playlistId ? { ...p, tracks: [...p.tracks, track] } : p
+    p.id === playlistId ? {...p, tracks: [...p.tracks, track]} : p
   )
   refresh()
+  if (!playlist.builtIn) {
+    const stored: CustomTrack = {kind: 'youtube', videoId, title: track.title}
+    if (startSeconds !== undefined) {
+      stored.startSeconds = startSeconds
+    }
+    void api.addTrack(playlist.id, stored).catch((error: unknown) => {
+      console.error('Could not save the track to the server:', error)
+    })
+  }
   return track
 }
 
@@ -341,9 +461,16 @@ export function addAudioTrack(
     playlist: playlist.name
   }
   playlists = playlists.map((p) =>
-    p.id === playlistId ? { ...p, tracks: [...p.tracks, track] } : p
+    p.id === playlistId ? {...p, tracks: [...p.tracks, track]} : p
   )
   refresh()
+  if (!playlist.builtIn) {
+    void api
+      .addTrack(playlist.id, {kind: 'audio-url', url, title: track.title})
+      .catch((error: unknown) => {
+        console.error('Could not save the track to the server:', error)
+      })
+  }
   return track
 }
 

@@ -19,13 +19,16 @@ import { QueuePanel } from './components/QueuePanel'
 import { SettingsModal } from './components/SettingsModal'
 import { TrackGrid } from './components/TrackGrid'
 import { VolumeControl } from './components/VolumeControl'
+import { type Role,storedRole } from './lib/api'
 import { fetchAudioTitle } from './lib/audioMeta'
 import { prettify } from './lib/format'
 import {
   addAudioTrack,
   addYouTubeTrack,
   createPlaylist,
+  deletePlaylist,
   getPlaylistsSnapshot,
+  loadCustomPlaylists,
   renamePlaylist,
   resolveYouTubeTitles,
   subscribePlaylists
@@ -35,11 +38,15 @@ import type { Playlist, Track } from './lib/types'
 import { fetchYouTubeTitle, parseYouTubeUrl } from './lib/youtube'
 import { INITIAL_PLAYER_STATE } from './player/audioEngine'
 import { useAudioPlayer, useYouTubePlayer } from './player/usePlayer'
-import { AddIcon, AlertIcon, PencilIcon, SettingsIcon } from './icons'
+import { AddIcon, AlertIcon, PencilIcon, SettingsIcon, TrashIcon } from './icons'
 
 const AUDIO_URL_PATTERN = /\.(mp3|ogg|oga|flac|wav|m4a|webm|opus)(\?.*)?$/i
 const REQUIRED_PASSWORD = (import.meta.env['VITE_PASSWORD'] as string | undefined) ?? ''
-const AUTH_STORAGE_KEY = 'openspace-music-auth'
+const REQUIRED_ADMIN_PASSWORD =
+  (import.meta.env['VITE_ADMIN_PASSWORD'] as string | undefined) ?? ''
+const GATE_ENABLED = REQUIRED_PASSWORD !== '' || REQUIRED_ADMIN_PASSWORD !== ''
+/** Playlist pre-selected via the URL (?playlist=<id or name>). */
+const URL_PLAYLIST_PARAM = new URLSearchParams(window.location.search).get('playlist')
 
 function titleFromAudioUrl(rawUrl: string): string {
   try {
@@ -52,11 +59,22 @@ function titleFromAudioUrl(rawUrl: string): string {
   }
 }
 
-function MusicApp() {
+function MusicApp({role}: {role: Role}) {
   const playlists = useSyncExternalStore(subscribePlaylists, getPlaylistsSnapshot)
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(
-    () => getPlaylistsSnapshot()[0]?.id ?? null
-  )
+  // The playlist selected by the URL (?playlist=<id or name>) or the first
+  // one; a tab click takes over via `userSelectedId`. Deriving the value
+  // (instead of syncing it in an effect) also picks up custom playlists as
+  // soon as the server load finishes.
+  const [userSelectedId, setUserSelectedId] = useState<string | null>(null)
+  const selectedPlaylistId =
+    userSelectedId ??
+    (URL_PLAYLIST_PARAM !== null
+      ? (playlists.find(
+          (p) =>
+            p.id === URL_PLAYLIST_PARAM ||
+            p.name.toLowerCase() === URL_PLAYLIST_PARAM.toLowerCase()
+        )?.id ?? null)
+      : (playlists[0]?.id ?? null))
   const [playerState, setPlayerState] = useState(INITIAL_PLAYER_STATE)
   const [newUrl, setNewUrl] = useState('')
   const [addError, setAddError] = useState<string | null>(null)
@@ -65,7 +83,11 @@ function MusicApp() {
   const [queue, setQueue] = useState<Track[]>([])
   const [renameTarget, setRenameTarget] = useState<string | null>(null)
   const [renameName, setRenameName] = useState('')
-  const { settings, settingsRef, update } = useSettings()
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const deleteTimerRef = useRef<number | null>(null)
+  const {settings, settingsRef, update} = useSettings()
+  const isAdmin = role === 'admin'
 
   const audioEngineRef = useAudioPlayer(setPlayerState)
   const ytContainerRef = useRef<HTMLDivElement>(null)
@@ -92,6 +114,20 @@ function MusicApp() {
   // Resolve the real titles of the YouTube playlist (once, at startup).
   useEffect(() => {
     resolveYouTubeTitles()
+  }, [])
+
+  // Load the custom playlists stored on the server (once, at startup).
+  useEffect(() => {
+    void loadCustomPlaylists()
+  }, [])
+
+  // Clear the pending delete confirmation when the app unmounts.
+  useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current !== null) {
+        window.clearTimeout(deleteTimerRef.current)
+      }
+    }
   }, [])
 
   const currentPlaylist: Playlist | null =
@@ -248,30 +284,78 @@ function MusicApp() {
     ytEngineRef.current?.setOnEnded(() => handleEndedRef.current())
   }, [audioEngineRef, ytEngineRef])
 
-  // Live output level for the meter (null → pulse mode, e.g. YouTube).
+  // Live output level for the meter (null → meter hidden, e.g. YouTube or
+  // cross-origin audio without Web Audio).
   const getLevel = useCallback((): number | null => {
     const {current} = currentRef
     if (current === null || current.kind === 'youtube') {
       return null
     }
-    return audioEngineRef.current?.getLevel() ?? 0
+    const engine = audioEngineRef.current
+    if (engine === null || !engine.hasMetering()) {
+      return null
+    }
+    return engine.getLevel()
   }, [audioEngineRef])
 
   const handleCreatePlaylist = () => {
-    const playlist = createPlaylist()
-    setSelectedPlaylistId(playlist.id)
+    void (async () => {
+      const playlist = await createPlaylist()
+      if ('error' in playlist) {
+        setAddError(playlist.error)
+        return
+      }
+      setAddError(null)
+      setUserSelectedId(playlist.id)
+    })()
   }
 
   const openRename = (playlist: Playlist) => {
     setRenameTarget(playlist.id)
     setRenameName(playlist.name)
+    setRenameError(null)
   }
 
   const commitRename = () => {
-    if (renameTarget !== null) {
-      renamePlaylist(renameTarget, renameName)
+    if (renameTarget === null) {
+      return
     }
-    setRenameTarget(null)
+    void (async () => {
+      const result = await renamePlaylist(renameTarget, renameName)
+      if (result.error !== undefined) {
+        setRenameError(result.error)
+        return
+      }
+      setRenameError(null)
+      setRenameTarget(null)
+    })()
+  }
+
+  // Two-step delete: the first click arms the button, the second deletes.
+  const handleDeleteClick = (id: string) => {
+    if (confirmDeleteId === id) {
+      setConfirmDeleteId(null)
+      if (deleteTimerRef.current !== null) {
+        window.clearTimeout(deleteTimerRef.current)
+        deleteTimerRef.current = null
+      }
+      void (async () => {
+        const result = await deletePlaylist(id)
+        if (result.error !== undefined) {
+          setAddError(result.error)
+          return
+        }
+        // Falling back to null re-derives the selection (first playlist or
+        // the URL param).
+        setUserSelectedId((current) => (current === id ? null : current))
+      })()
+      return
+    }
+    setConfirmDeleteId(id)
+    if (deleteTimerRef.current !== null) {
+      window.clearTimeout(deleteTimerRef.current)
+    }
+    deleteTimerRef.current = window.setTimeout(() => setConfirmDeleteId(null), 3000)
   }
 
   const handleAdd = async () => {
@@ -333,10 +417,11 @@ function MusicApp() {
             value={selectedPlaylistId}
             onChange={(value) => {
               if (value !== null) {
-                setSelectedPlaylistId(value)
+                setUserSelectedId(value)
               }
             }}
             style={{flex: 1, minWidth: 0}}
+            styles={{list: {flexWrap: 'nowrap', overflowX: 'auto', maxWidth: '100%'}}}
             aria-label={"Playlists"}
           >
             <Tabs.List>
@@ -346,34 +431,58 @@ function MusicApp() {
                     <Text size={"sm"} fw={500} truncate>
                       {playlist.name}
                     </Text>
-                    {!playlist.builtIn && (
-                      <ActionIcon
-                        variant={"subtle"}
-                        size={"xs"}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          openRename(playlist)
-                        }}
-                        aria-label={`Rename ${playlist.name}`}
-                      >
-                        <PencilIcon size={12} />
-                      </ActionIcon>
+                    {!playlist.builtIn && isAdmin && (
+                      <>
+                        <ActionIcon
+                          variant={"subtle"}
+                          size={"xs"}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            openRename(playlist)
+                          }}
+                          aria-label={`Rename ${playlist.name}`}
+                        >
+                          <PencilIcon size={12} />
+                        </ActionIcon>
+                        <ActionIcon
+                          variant={"subtle"}
+                          size={"xs"}
+                          {...(confirmDeleteId === playlist.id ? {color: 'red'} : {})}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            handleDeleteClick(playlist.id)
+                          }}
+                          aria-label={
+                            confirmDeleteId === playlist.id
+                              ? `Confirm deleting ${playlist.name}`
+                              : `Delete ${playlist.name}`
+                          }
+                        >
+                          {confirmDeleteId === playlist.id ? (
+                            <AlertIcon size={12} />
+                          ) : (
+                            <TrashIcon size={12} />
+                          )}
+                        </ActionIcon>
+                      </>
                     )}
                   </Group>
                 </Tabs.Tab>
               ))}
             </Tabs.List>
           </Tabs>
-          <Tooltip label={"New playlist"}>
-            <ActionIcon
-              variant={"subtle"}
-              size={"lg"}
-              onClick={handleCreatePlaylist}
-              aria-label={"New playlist"}
-            >
-              <AddIcon size={18} />
-            </ActionIcon>
-          </Tooltip>
+          {isAdmin && (
+            <Tooltip label={"New playlist"}>
+              <ActionIcon
+                variant={"subtle"}
+                size={"sm"}
+                onClick={handleCreatePlaylist}
+                aria-label={"New playlist"}
+              >
+                <AddIcon size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
         </Group>
         <Group gap={"sm"} align={"center"} wrap={"nowrap"}>
           <TextInput
@@ -451,7 +560,6 @@ function MusicApp() {
           volume={playerState.volume}
           onChange={handleVolume}
           getLevel={getLevel}
-          isPlaying={playerState.isPlaying}
         />
       </Box>
       <SettingsModal
@@ -467,6 +575,11 @@ function MusicApp() {
         centered
       >
         <Stack>
+          {renameError !== null && (
+            <Text size={"xs"} c={"red"}>
+              {renameError}
+            </Text>
+          )}
           <TextInput
             label={"Playlist name"}
             value={renameName}
@@ -494,14 +607,23 @@ function MusicApp() {
 }
 
 function App() {
-  const [unlocked, setUnlocked] = useState(
-    () => REQUIRED_PASSWORD === '' || sessionStorage.getItem(AUTH_STORAGE_KEY) === 'granted'
-  )
+  // No passwords configured → full access (admin role), no gate.
+  const [role, setRole] = useState<Role | null>(() => (GATE_ENABLED ? storedRole() : 'admin'))
+  const [unlocked, setUnlocked] = useState(() => !GATE_ENABLED || storedRole() !== null)
 
-  if (REQUIRED_PASSWORD !== '' && !unlocked) {
-    return <PasswordGate password={REQUIRED_PASSWORD} onSuccess={() => setUnlocked(true)} />
+  if (GATE_ENABLED && !unlocked) {
+    return (
+      <PasswordGate
+        password={REQUIRED_PASSWORD}
+        adminPassword={REQUIRED_ADMIN_PASSWORD}
+        onSuccess={(nextRole) => {
+          setRole(nextRole)
+          setUnlocked(true)
+        }}
+      />
+    )
   }
-  return <MusicApp />
+  return <MusicApp role={role ?? 'admin'} />
 }
 
 export default App
