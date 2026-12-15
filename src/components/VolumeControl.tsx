@@ -20,9 +20,21 @@ function zoneLabel(level: number): string {
 }
 
 /**
+ * dB reference lines for the squared 0–10 scale:
+ * dB = 20 · log10(level / 10).
+ */
+const DB_TICKS = [
+  { level: 10, label: '0 dB' },
+  { level: 6, label: '-4 dB' },
+  { level: 4, label: '-8 dB' },
+  { level: 2, label: '-14 dB' },
+  { level: 1, label: '-20 dB' }
+] as const
+
+/**
  * Vertical 0–10 volume slider built on a native range input. The track is
  * painted with the original site's color zones: N (gray), L (green),
- * M (yellow-green) and H (yellow).
+ * M (yellow-green) and H (yellow). A dB scale runs along the left edge.
  */
 export function VolumeControl({ volume, onChange }: VolumeControlProps) {
   return (
@@ -30,17 +42,30 @@ export function VolumeControl({ volume, onChange }: VolumeControlProps) {
       <label className={"volume-label"} htmlFor={"volume-slider"}>
         Volume
       </label>
-      <input
-        id={"volume-slider"}
-        className={"volume-slider"}
-        type={"range"}
-        min={0}
-        max={MAX_VOLUME_LEVEL}
-        step={1}
-        value={volume}
-        onChange={(event) => onChange(Number(event.target.value))}
-        aria-valuetext={`Level ${volume} of ${MAX_VOLUME_LEVEL} (${zoneLabel(volume)})`}
-      />
+      <div className={"volume-scale-row"}>
+        <div className={"volume-scale"} aria-hidden={"true"}>
+          {DB_TICKS.map((tick) => (
+            <span
+              key={tick.level}
+              className={"volume-tick"}
+              style={{ bottom: `${(tick.level / MAX_VOLUME_LEVEL) * 100}%` }}
+            >
+              {tick.label}
+            </span>
+          ))}
+        </div>
+        <input
+          id={"volume-slider"}
+          className={"volume-slider"}
+          type={"range"}
+          min={0}
+          max={MAX_VOLUME_LEVEL}
+          step={1}
+          value={volume}
+          onChange={(event) => onChange(Number(event.target.value))}
+          aria-valuetext={`Level ${volume} of ${MAX_VOLUME_LEVEL} (${zoneLabel(volume)})`}
+        />
+      </div>
       <output className={"volume-value"} htmlFor={"volume-slider"}>
         {zoneLabel(volume)}
       </output>
