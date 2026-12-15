@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ActionIcon, Box, Image, Loader, Progress, Text, Tooltip } from '@mantine/core'
 import { useHover } from '@mantine/hooks'
 
@@ -29,6 +30,9 @@ export function TrackTile({
   onQueue
 }: TrackTileProps) {
   const {hovered, ref: tileRef} = useHover()
+  // The artwork (local image or YouTube thumbnail) can fail to load, e.g.
+  // offline; fall back to the music icon then.
+  const [artFailed, setArtFailed] = useState(false)
 
   return (
     <Box pos={"relative"} style={{aspectRatio: '1'}}>
@@ -55,8 +59,16 @@ export function TrackTile({
           transition: 'opacity 0.25s ease, border-color 0.25s ease'
         }}
       >
-        {track.artUrl !== undefined ? (
-          <Image src={track.artUrl} alt={""} fit={"cover"} w={"100%"} h={"100%"} loading={"lazy"} />
+        {track.artUrl !== undefined && !artFailed ? (
+          <Image
+            src={track.artUrl}
+            alt={""}
+            fit={"cover"}
+            w={"100%"}
+            h={"100%"}
+            loading={"lazy"}
+            onError={() => setArtFailed(true)}
+          />
         ) : (
           <Box
             component={"span"}
