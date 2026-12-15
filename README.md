@@ -2,27 +2,45 @@
 
 A dark, full-viewport sound control for the OpenSpace game, rebuilt with
 React, TypeScript and [Mantine](https://mantine.dev). It plays local music
-files, YouTube videos and direct audio URLs, with a 1.5 s crossfade between
-tracks — recreating the behaviour of the original site.
+files, YouTube videos and direct audio URLs, with crossfading between tracks
+— recreating the behaviour of the original site.
 
 ## Features
 
 - **Local playlists** — every folder under `src/music/` becomes a playlist;
   audio files inside it become tracks (artwork is matched by file name).
+- **`.metafile` structure** — a playlist folder may contain a JSON
+  `.metafile` that sets the display name, track order, per-track titles and
+  **sub-chapters** (see below).
 - **YouTube playlist** — videos listed in `src/music/youtube.txt`, played
   through the YouTube IFrame API (loaded lazily on first play).
 - **Temporary tracks** — paste a YouTube URL or a direct audio file URL into
-  the input at the top of the page to add and play it immediately.
+  the input in the header to add and play it immediately. Direct audio URLs
+  get their real name from the file's embedded metadata (ID3v2 / OGG / FLAC)
+  when available, otherwise the file name is used. The same URL/video can't
+  be added twice.
+- **Queue** — click a track to play it (the rest of its playlist becomes the
+  queue), use the `+` button on a tile to add a track, then reorder, remove
+  or jump to entries in the "Up next" panel.
+- **Transport controls** — Spotify-style bottom bar with previous,
+  play/pause (faded), next and stop, plus a full-width seek slider with
+  chapter markers.
+- **Looping** — tracks loop by default; turn it off in the settings to
+  advance through the queue instead.
 - **Crossfading player** — the incoming track fades in while the outgoing one
-  fades out (1.5 s), across both playback engines.
+  fades out, across both playback engines. Crossfade, fade-in and fade-out
+  durations are configurable in the settings (persisted to localStorage).
+- **Peak normalizer** — optional Web Audio gain that keeps local audio at a
+  steady perceived loudness (local tracks only; YouTube audio can't be
+  tapped).
 - **Volume control** — vertical 0–10 slider with the original site's
-  N / L / M / H color zones; the level is squared for a perceptually even
-  scale.
-- **Now playing bar** — track title, seek slider with elapsed/total time and
-  a stop button. Tracks loop, like the original site.
-- **Mantine dark theme** — the app is dark-only; components (Select, Button,
-  TextInput, Badge, …) come from Mantine, and the page skeleton uses a CSS
-  grid layout per the [Chrome Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance).
+  N / L / M / H color zones, a dB reference scale, and a live VU meter that
+  shows the actual output level (a gentle pulse for YouTube).
+- **Password gate** — set `VITE_PASSWORD` in `.env` to require a password
+  before the player opens (empty value disables the gate).
+- **Mantine dark theme** — the app is dark-only; components (Tabs, Button,
+  TextInput, Modal, Switch, …) come from Mantine, and the page skeleton uses
+  a CSS grid layout per the [Chrome Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance).
 
 ## Getting started
 
@@ -49,6 +67,38 @@ becomes `Track 01`). Tracks are sorted naturally, so `2` comes before `10`.
 Everything is resolved at build time with Vite's `import.meta.glob`, so no
 code changes are needed.
 
+### Playlist structure: the `.metafile`
+
+A playlist folder may contain a `.metafile` (JSON) that determines the
+structure. All fields are optional:
+
+```json
+{
+  "name": "My Album",
+  "order": ["02.mp3", "01.mp3"],
+  "tracks": [
+    {
+      "file": "01.mp3",
+      "title": "Opening",
+      "chapters": [
+        { "time": 0, "title": "Intro" },
+        { "time": 120, "title": "Main theme" }
+      ]
+    }
+  ]
+}
+```
+
+- `name` — display name of the playlist (folder name is prettified when
+  omitted).
+- `order` — explicit track order by file name; unlisted files follow in
+  natural order.
+- `tracks` — per-file overrides: `title` and `chapters` (sub-chapters).
+
+Sub-chapters appear as clickable markers on the seek slider, and the current
+chapter is shown next to the track title in the player bar. See
+`src/music/openspace/.metafile.example` for a reference.
+
 ## Adding YouTube tracks
 
 Add one URL per line to `src/music/youtube.txt`:
@@ -66,44 +116,84 @@ Titles are fetched at runtime via noembed's oEmbed endpoint and fall back to
 
 ## Temporary tracks
 
-The input at the top of the page accepts:
+The input in the header accepts:
 
 - a YouTube URL (any supported shape) — added to a **YouTube** playlist, or
 - a direct audio file URL (e.g. `https://example.com/song.mp3`) — added to a
   **Temporary** playlist.
 
-Temporary tracks live only for the current page session.
+The app fetches the audio file and reads the embedded title (ID3v2 `TIT2`
+for MP3, `VORBIS_COMMENT` for OGG/FLAC) when the server allows CORS;
+otherwise the file name is used. Adding the same URL or video again is
+rejected. Temporary tracks live only for the current page session.
+
+## Player settings
+
+The gear icon in the header opens the settings (stored in localStorage):
+
+- **Crossfade between tracks** — overlap duration when switching tracks.
+- **Fade in** — duration when a track starts from silence.
+- **Fade out (stop)** — duration when playback is stopped.
+- **Loop track** — replay the track when it ends (default on); when off, the
+  player advances through the queue.
+- **Peak normalizer** — levels local audio via Web Audio (see note above).
+
+## Password gate
+
+Set `VITE_PASSWORD` in `.env` (plain text) to protect the page:
+
+```
+VITE_PASSWORD=openspace
+```
+
+An empty or missing value disables the gate. The unlock is kept in
+sessionStorage for the browser session. Note that this is a client-side
+gate — it stops casual access, not a determined one.
 
 ## Architecture
 
 ```
 src/
-├── App.tsx                  # layout, playlist selection, add-track form
+├── App.tsx                  # layout, tabs, queue, add-track form, gate
 ├── theme.ts                 # Mantine theme (dark, blue primary)
 ├── index.css                # page skeleton (CSS grid) + custom control styles
 ├── components/
-│   ├── TrackTile.tsx        # square track button with progress + loading
+│   ├── TrackTile.tsx        # square track button with progress + queue button
 │   ├── TrackGrid.tsx        # responsive grid of tiles
-│   ├── VolumeControl.tsx    # vertical 0–10 slider (native range input)
-│   └── NowPlaying.tsx       # title, seek slider, stop button
+│   ├── VolumeControl.tsx    # vertical 0–10 slider with dB scale
+│   ├── VolumeMeter.tsx      # live output meter (rAF-driven VU bars)
+│   ├── PlayerBar.tsx        # bottom bar: transport + seek + chapters
+│   ├── QueuePanel.tsx       # "Up next" list (jump / reorder / remove)
+│   ├── SettingsModal.tsx    # fades, loop, normalizer
+│   └── PasswordGate.tsx     # VITE_PASSWORD gate
 ├── lib/
-│   ├── types.ts             # Track / Playlist types
-│   ├── music.ts             # discovers local playlists from src/music/
+│   ├── types.ts             # Track / Playlist / Chapter types
+│   ├── music.ts             # discovers local playlists + .metafile
+│   ├── settings.ts          # player settings (localStorage)
+│   ├── audioMeta.ts         # embedded title extraction (ID3v2/OGG/FLAC)
 │   ├── youtube.ts           # URL parsing, chapter parsing, list loading
 │   └── format.ts            # time + name formatting
 ├── player/
-│   ├── audioEngine.ts       # HTMLAudioElement engine (crossfade, loop)
+│   ├── audioEngine.ts       # HTMLAudioElement engine (fades, Web Audio meter)
 │   ├── youtubeEngine.ts     # YouTube IFrame API engine (lazy load)
 │   └── usePlayer.ts         # hooks that create/dispose the engines
 └── music/
     ├── openspace/           # the OpenSpace soundtrack (22 tracks + art)
+    ├── openspace/.metafile  # playlist structure (name / order / chapters)
     └── youtube.txt          # YouTube playlist
 ```
 
 Both engines are framework-agnostic classes created inside React effects
 (the standard "external store" pattern) and report into a single
 `PlayerState`. Each engine registers the other as its *crossfade target*, so
-starting a track in one engine fades the other one out.
+starting a track in one engine fades the other one out. Track end is
+reported back to the app, which decides between looping (setting) and
+advancing the queue.
+
+The audio engine routes local audio through a Web Audio graph
+(element → gain → analyser → destination): the analyser feeds the VU meter
+and the gain node applies the optional peak normalizer. Cross-origin files
+without CORS simply skip the graph.
 
 Design notes (per the Chrome Modern Web Guidance):
 
