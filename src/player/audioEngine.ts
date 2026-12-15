@@ -95,6 +95,17 @@ export class AudioEngine {
     this.onEnded = handler
   }
 
+  /**
+   * Stand down: the other engine is taking over. Stop reporting player
+   * state immediately; the element keeps playing until {@link fadeOut}.
+   */
+  standDown(): void {
+    const audio = this.activeAudio
+    if (audio !== null) {
+      this.detachStateHandlers(audio)
+    }
+  }
+
   /** Current output level 0–1 (0 when metering is unavailable). */
   getLevel(): number {
     return this.level
@@ -104,6 +115,8 @@ export class AudioEngine {
   fadeOut(): void {
     const audio = this.activeAudio
     if (audio !== null) {
+      // The other engine owns the player state now: stop reporting.
+      this.detachStateHandlers(audio)
       this.startFade(audio, 0, this.settings.crossfadeMs, () => {
         this.releaseAudio(audio)
         if (audio === this.activeAudio) {
@@ -112,7 +125,6 @@ export class AudioEngine {
         }
       })
     }
-    this.setState((s) => ({ ...s, isPlaying: false }))
   }
 
   play(track: Track): void {
@@ -176,6 +188,10 @@ export class AudioEngine {
   /** Fades out over the configured fade-out time, then stops. */
   stop(): void {
     const audio = this.activeAudio
+    if (audio !== null) {
+      // The player state is reset below; the element must stop reporting.
+      this.detachStateHandlers(audio)
+    }
     if (audio !== null && !audio.paused && this.settings.fadeOutMs > 0) {
       this.startFade(audio, 0, this.settings.fadeOutMs, () => {
         this.releaseAudio(audio)
@@ -289,6 +305,17 @@ export class AudioEngine {
   }
 
   /**
+   * Detaches the state-reporting handlers from an element that is no longer
+   * the active track (crossfade tail, stop, or replaced by the other engine).
+   */
+  private detachStateHandlers(audio: HTMLAudioElement): void {
+    audio.ontimeupdate = null
+    audio.onloadedmetadata = null
+    audio.onended = null
+    audio.onerror = null
+  }
+
+  /**
    * Routes the element through the Web Audio graph (gain → analyser →
    * destination). Fails silently for cross-origin sources without CORS, in
    * which case metering/normalization is simply unavailable.
@@ -381,15 +408,21 @@ export class AudioEngine {
     incoming.volume = 0
     this.ensureGraph(incoming)
     void this.ctx?.resume().catch(() => undefined)
+    // The outgoing element only provides the crossfade audio from now on;
+    // detach its handlers so it can't overwrite the new track's state.
+    if (outgoing !== null && outgoing !== incoming) {
+      this.detachStateHandlers(outgoing)
+    }
 
     incoming.onloadedmetadata = () => {
       this.setState((s) => ({ ...s, duration: incoming.duration, isLoading: false }))
     }
     incoming.ontimeupdate = () => {
+      const {duration} = incoming
       this.setState((s) => ({
         ...s,
         currentTime: incoming.currentTime,
-        duration: incoming.duration > 0 ? incoming.duration : s.duration
+        duration: Number.isFinite(duration) && duration > 0 ? duration : s.duration
       }))
     }
     incoming.onended = () => {

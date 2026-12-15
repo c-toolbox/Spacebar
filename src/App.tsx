@@ -12,12 +12,6 @@ import {
   TextInput,
   Tooltip
 } from '@mantine/core'
-import {
-  IconAlertCircle,
-  IconPencil,
-  IconPlus,
-  IconSettings
-} from '@tabler/icons-react'
 
 import { PasswordGate } from './components/PasswordGate'
 import { PlayerBar } from './components/PlayerBar'
@@ -41,6 +35,7 @@ import type { Playlist, Track } from './lib/types'
 import { fetchYouTubeTitle, parseYouTubeUrl } from './lib/youtube'
 import { INITIAL_PLAYER_STATE } from './player/audioEngine'
 import { useAudioPlayer, useYouTubePlayer } from './player/usePlayer'
+import { AddIcon, AlertIcon, PencilIcon, SettingsIcon } from './icons'
 
 const AUDIO_URL_PATTERN = /\.(mp3|ogg|oga|flac|wav|m4a|webm|opus)(\?.*)?$/i
 const REQUIRED_PASSWORD = (import.meta.env['VITE_PASSWORD'] as string | undefined) ?? ''
@@ -105,9 +100,13 @@ function MusicApp() {
     playerState.duration > 0 ? playerState.currentTime / playerState.duration : 0
 
   const playTrack = (track: Track) => {
+    // The engine that isn't starting the track stands down immediately so it
+    // stops reporting player state (prevents the timeline flicker on switch).
     if (track.kind === 'youtube') {
+      audioEngineRef.current?.standDown()
       ytEngineRef.current?.play(track)
     } else {
+      ytEngineRef.current?.standDown()
       audioEngineRef.current?.play(track)
     }
   }
@@ -357,7 +356,7 @@ function MusicApp() {
                         }}
                         aria-label={`Rename ${playlist.name}`}
                       >
-                        <IconPencil size={12} />
+                        <PencilIcon size={12} />
                       </ActionIcon>
                     )}
                   </Group>
@@ -372,7 +371,7 @@ function MusicApp() {
               onClick={handleCreatePlaylist}
               aria-label={"New playlist"}
             >
-              <IconPlus size={18} />
+              <AddIcon size={18} />
             </ActionIcon>
           </Tooltip>
         </Group>
@@ -399,7 +398,7 @@ function MusicApp() {
               onClick={() => setSettingsOpen(true)}
               aria-label={"Player settings"}
             >
-              <IconSettings size={20} />
+              <SettingsIcon size={20} />
             </ActionIcon>
           </Tooltip>
         </Group>
@@ -408,7 +407,7 @@ function MusicApp() {
         <Stack gap={"md"}>
           {addError !== null && (
             <Alert
-              icon={<IconAlertCircle size={14} />}
+              icon={<AlertIcon size={14} />}
               color={"red"}
               variant={"light"}
               style={{padding: '0.25rem 0.75rem'}}

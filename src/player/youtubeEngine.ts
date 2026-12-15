@@ -74,6 +74,8 @@ export class YouTubeEngine {
   private crossfadeTarget: (() => void) | null = null
   private onEnded: (() => void) | null = null
   private settings: Settings = { ...DEFAULT_SETTINGS }
+  /** True once another engine (or stop) took over; suppresses state reporting. */
+  private replaced = false
   private readonly setState: StateUpdater
 
   constructor(setState: StateUpdater) {
@@ -102,6 +104,7 @@ export class YouTubeEngine {
     if (this.currentTrack?.id === track.id) {
       return
     }
+    this.replaced = false
     this.currentTrack = track
     this.setState((s) => ({
       ...s,
@@ -150,6 +153,9 @@ export class YouTubeEngine {
 
   stop(): void {
     const {player} = this
+    // Suppress the ENDED event from stopVideo below (the app decides
+    // looping/queue advancement only for a track that ended naturally).
+    this.replaced = true
     if (player !== null && this.settings.fadeOutMs > 0) {
       this.startFadeTo(0, this.settings.fadeOutMs, () => {
         player.stopVideo()
@@ -166,13 +172,22 @@ export class YouTubeEngine {
     this.setState((s) => ({ ...INITIAL_PLAYER_STATE, volume: s.volume }))
   }
 
+  /**
+   * Stand down: the other engine is taking over. Stop reporting player
+   * state immediately; the video keeps playing until {@link fadeOut}.
+   */
+  standDown(): void {
+    this.replaced = true
+    this.stopTicking()
+  }
+
   /** Fades the player out (used when the other engine starts a track). */
   fadeOut(): void {
     const {player} = this
     if (player === null) {
       return
     }
-    this.setState((s) => ({ ...s, isPlaying: false }))
+    this.standDown()
     this.startFadeTo(0, this.settings.crossfadeMs, () => {
       player.stopVideo()
       this.currentTrack = null
@@ -307,8 +322,11 @@ export class YouTubeEngine {
       this.stopTicking()
       this.setState((s) => ({ ...s, isPlaying: false }))
     } else if (state === yt.PlayerState.ENDED) {
-      // Looping vs. queue advancement is decided by the app.
       this.stopTicking()
+      if (this.replaced) {
+        return
+      }
+      // Looping vs. queue advancement is decided by the app.
       this.onEnded?.()
     } else if (state === yt.PlayerState.BUFFERING) {
       this.setState((s) => ({ ...s, isLoading: true }))
