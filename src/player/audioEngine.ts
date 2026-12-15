@@ -1,7 +1,8 @@
+import { DEFAULT_SETTINGS, type Settings } from '../lib/settings'
 import type { AudioUrlTrack, LocalTrack, Track } from '../lib/types'
 
-/** Crossfade duration, like the original site (1.5 s). */
-export const FADE_MS = 1500
+/** Fade used for play/pause (shorter than the crossfade). */
+export const PAUSE_FADE_MS = 300
 /** The volume control is a 0–10 scale (N / L / M / H zones). */
 export const MAX_VOLUME_LEVEL = 10
 
@@ -30,6 +31,7 @@ interface Fade {
   from: number
   to: number
   start: number
+  ms: number
   onDone?: () => void
 }
 
@@ -44,6 +46,10 @@ export type { StateUpdater }
  * fades in while the outgoing one fades out. The master level is squared,
  * as in the original site, so the 0–10 scale feels perceptually even.
  *
+ * When Web Audio is available the element is routed through a
+ * gain → analyser graph: the analyser feeds the live output meter and the
+ * gain node applies peak normalization (optional).
+ *
  * The engine is framework-agnostic on purpose: it is created inside a React
  * effect (see `usePlayer`) so no impure work happens during render.
  */
@@ -54,10 +60,26 @@ export class AudioEngine {
   private rafId = 0
   private volume = INITIAL_PLAYER_STATE.volume
   private crossfadeTarget: (() => void) | null = null
+  private onEnded: (() => void) | null = null
+  private settings: Settings = { ...DEFAULT_SETTINGS }
+
+  private ctx: AudioContext | null = null
+  private analyser: AnalyserNode | null = null
+  private normGain: GainNode | null = null
+  private readonly sources = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>()
+  private levelData: Float32Array<ArrayBuffer> | null = null
+  private meterRafId = 0
+  private level = 0
+  private smoothPeak = 0
+
   private readonly setState: StateUpdater
 
   constructor(setState: StateUpdater) {
     this.setState = setState
+  }
+
+  updateSettings(settings: Settings): void {
+    this.settings = { ...settings }
   }
 
   /**
@@ -68,11 +90,21 @@ export class AudioEngine {
     this.crossfadeTarget = target
   }
 
+  /** Called when the current track reaches its end (looping is decided by the app). */
+  setOnEnded(handler: (() => void) | null): void {
+    this.onEnded = handler
+  }
+
+  /** Current output level 0–1 (0 when metering is unavailable). */
+  getLevel(): number {
+    return this.level
+  }
+
   /** Fades the current track out without releasing it to the other engine. */
   fadeOut(): void {
     const audio = this.activeAudio
     if (audio !== null) {
-      this.startFade(audio, 0, () => {
+      this.startFade(audio, 0, this.settings.crossfadeMs, () => {
         this.releaseAudio(audio)
         if (audio === this.activeAudio) {
           this.activeAudio = null
@@ -93,15 +125,75 @@ export class AudioEngine {
     // YouTube tracks are handled by the YouTube engine (see below).
   }
 
-  stop(): void {
-    this.stopFadeLoop()
-    this.fades.clear()
+  /** Fades out and pauses (the track stays loaded, position kept). */
+  pause(): void {
     const audio = this.activeAudio
-    if (audio !== null) {
-      this.releaseAudio(audio)
-      this.activeAudio = null
+    if (audio === null || audio.paused) {
+      return
     }
-    this.currentTrack = null
+    this.stopMeterLoop()
+    this.startFade(audio, 0, PAUSE_FADE_MS, () => {
+      if (audio === this.activeAudio) {
+        audio.pause()
+      }
+    })
+    this.setState((s) => ({ ...s, isPlaying: false }))
+  }
+
+  /** Fades back in and resumes the paused track. */
+  resume(): void {
+    const audio = this.activeAudio
+    if (audio === null || !audio.paused) {
+      return
+    }
+    void audio.play().then(
+      () => {
+        this.setState((s) => ({ ...s, isPlaying: true }))
+        this.startFade(audio, this.masterVolume(this.volume), PAUSE_FADE_MS)
+        this.startMeterLoop()
+      },
+      () => {
+        this.setState((s) => ({
+          ...s,
+          error: `Could not resume “${this.currentTrack?.title ?? 'track'}”`
+        }))
+      }
+    )
+  }
+
+  /** Restarts the current track from the beginning (used for looping). */
+  restart(): void {
+    const audio = this.activeAudio
+    if (audio === null) {
+      return
+    }
+    audio.currentTime = 0
+    void audio.play().catch(() => undefined)
+    this.setState((s) => ({ ...s, currentTime: 0 }))
+    this.startMeterLoop()
+  }
+
+  /** Fades out over the configured fade-out time, then stops. */
+  stop(): void {
+    const audio = this.activeAudio
+    if (audio !== null && !audio.paused && this.settings.fadeOutMs > 0) {
+      this.startFade(audio, 0, this.settings.fadeOutMs, () => {
+        this.releaseAudio(audio)
+        if (audio === this.activeAudio) {
+          this.activeAudio = null
+          this.currentTrack = null
+        }
+      })
+    } else {
+      this.stopFadeLoop()
+      this.fades.clear()
+      if (audio !== null) {
+        this.releaseAudio(audio)
+        this.activeAudio = null
+      }
+      this.currentTrack = null
+    }
+    this.stopMeterLoop()
     this.setState((s) => ({ ...INITIAL_PLAYER_STATE, volume: s.volume }))
   }
 
@@ -125,7 +217,20 @@ export class AudioEngine {
   }
 
   dispose(): void {
-    this.stop()
+    this.stopFadeLoop()
+    this.fades.clear()
+    this.stopMeterLoop()
+    const audio = this.activeAudio
+    if (audio !== null) {
+      this.releaseAudio(audio)
+      this.activeAudio = null
+    }
+    this.currentTrack = null
+    void this.ctx?.close().catch(() => undefined)
+    this.ctx = null
+    this.analyser = null
+    this.normGain = null
+    this.levelData = null
   }
 
   private masterVolume(level: number): number {
@@ -140,11 +245,17 @@ export class AudioEngine {
     }
   }
 
-  private startFade(audio: HTMLAudioElement, to: number, onDone?: () => void): void {
+  private startFade(
+    audio: HTMLAudioElement,
+    to: number,
+    ms: number,
+    onDone?: () => void
+  ): void {
     const fade: Fade = {
       from: audio.volume,
       to,
-      start: performance.now()
+      start: performance.now(),
+      ms: Math.max(1, ms)
     }
     if (onDone !== undefined) {
       fade.onDone = onDone
@@ -159,7 +270,7 @@ export class AudioEngine {
     const now = performance.now()
     let active = false
     for (const [audio, fade] of this.fades) {
-      const t = Math.min(1, (now - fade.start) / FADE_MS)
+      const t = Math.min(1, (now - fade.start) / fade.ms)
       audio.volume = fade.from + (fade.to - fade.from) * t
       if (t >= 1) {
         this.fades.delete(audio)
@@ -177,6 +288,90 @@ export class AudioEngine {
     audio.load()
   }
 
+  /**
+   * Routes the element through the Web Audio graph (gain → analyser →
+   * destination). Fails silently for cross-origin sources without CORS, in
+   * which case metering/normalization is simply unavailable.
+   */
+  private ensureGraph(audio: HTMLAudioElement): void {
+    if (this.ctx === null) {
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (Ctor === undefined) {
+        return
+      }
+      const ctx = new Ctor()
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 2048
+      const normGain = ctx.createGain()
+      normGain.gain.value = 1
+      normGain.connect(analyser)
+      analyser.connect(ctx.destination)
+      this.ctx = ctx
+      this.analyser = analyser
+      this.normGain = normGain
+      this.levelData = new Float32Array(analyser.fftSize)
+    }
+    const {ctx} = this
+    const {normGain} = this
+    if (ctx === null || normGain === null || this.sources.has(audio)) {
+      return
+    }
+    try {
+      const source = ctx.createMediaElementSource(audio)
+      source.connect(normGain)
+      this.sources.set(audio, source)
+    } catch {
+      // No metering for this element (CORS or already connected).
+    }
+  }
+
+  private startMeterLoop(): void {
+    if (this.meterRafId !== 0) {
+      return
+    }
+    const step = () => {
+      this.meterRafId = requestAnimationFrame(step)
+      const {analyser} = this
+      const data = this.levelData
+      const {ctx} = this
+      if (analyser === null || data === null || ctx === null) {
+        this.level = 0
+        return
+      }
+      analyser.getFloatTimeDomainData(data)
+      let peak = 0
+      for (let i = 0; i < data.length; i++) {
+        const v = Math.abs(data[i] ?? 0)
+        if (v > peak) {
+          peak = v
+        }
+      }
+      this.level = peak
+      if (this.settings.normalize) {
+        // Fast attack, slow release — keeps the perceived level steady.
+        this.smoothPeak = Math.max(peak, this.smoothPeak * 0.95)
+        if (this.smoothPeak > 0.001) {
+          const gain = Math.min(6, Math.max(0.25, 0.85 / this.smoothPeak))
+          this.normGain?.gain.setTargetAtTime(gain, ctx.currentTime, 0.05)
+        }
+      } else if (this.normGain !== null && this.normGain.gain.value !== 1) {
+        this.smoothPeak = 0
+        this.normGain.gain.setTargetAtTime(1, ctx.currentTime, 0.05)
+      }
+    }
+    this.meterRafId = requestAnimationFrame(step)
+  }
+
+  private stopMeterLoop(): void {
+    if (this.meterRafId !== 0) {
+      cancelAnimationFrame(this.meterRafId)
+      this.meterRafId = 0
+    }
+    this.level = 0
+  }
+
   private playLocal(track: LocalTrack | AudioUrlTrack): void {
     const outgoing = this.activeAudio
     const incoming = new Audio(track.url)
@@ -184,6 +379,8 @@ export class AudioEngine {
     this.currentTrack = track
     incoming.preload = 'auto'
     incoming.volume = 0
+    this.ensureGraph(incoming)
+    void this.ctx?.resume().catch(() => undefined)
 
     incoming.onloadedmetadata = () => {
       this.setState((s) => ({ ...s, duration: incoming.duration, isLoading: false }))
@@ -196,9 +393,8 @@ export class AudioEngine {
       }))
     }
     incoming.onended = () => {
-      // Loop the track, like the original site.
-      incoming.currentTime = 0
-      void incoming.play().catch(() => undefined)
+      // Looping vs. queue advancement is decided by the app.
+      this.onEnded?.()
     }
     incoming.onerror = () => {
       this.setState((s) => ({
@@ -222,10 +418,13 @@ export class AudioEngine {
     void incoming.play().then(
       () => {
         this.setState((s) => ({ ...s, isPlaying: true, isLoading: false }))
-        this.startFade(incoming, this.masterVolume(this.volume))
+        this.startFade(incoming, this.masterVolume(this.volume), this.settings.fadeInMs)
         if (outgoing !== null && outgoing !== incoming) {
-          this.startFade(outgoing, 0, () => this.releaseAudio(outgoing))
+          this.startFade(outgoing, 0, this.settings.crossfadeMs, () =>
+            this.releaseAudio(outgoing)
+          )
         }
+        this.startMeterLoop()
         this.crossfadeTarget?.()
       },
       () => {

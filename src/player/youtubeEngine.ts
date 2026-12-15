@@ -1,6 +1,12 @@
+import { DEFAULT_SETTINGS, type Settings } from '../lib/settings'
 import type { YouTubeTrack } from '../lib/types'
 
-import { FADE_MS, INITIAL_PLAYER_STATE, MAX_VOLUME_LEVEL, type StateUpdater } from './audioEngine'
+import {
+  INITIAL_PLAYER_STATE,
+  MAX_VOLUME_LEVEL,
+  PAUSE_FADE_MS,
+  type StateUpdater
+} from './audioEngine'
 
 /** Minimal typing for the YouTube IFrame Player API (loaded at runtime). */
 interface YTPlayer {
@@ -66,10 +72,16 @@ export class YouTubeEngine {
   private tickIntervalId = 0
   private volume = INITIAL_PLAYER_STATE.volume
   private crossfadeTarget: (() => void) | null = null
+  private onEnded: (() => void) | null = null
+  private settings: Settings = { ...DEFAULT_SETTINGS }
   private readonly setState: StateUpdater
 
   constructor(setState: StateUpdater) {
     this.setState = setState
+  }
+
+  updateSettings(settings: Settings): void {
+    this.settings = { ...settings }
   }
 
   /** The DOM element the (hidden) player iframe is mounted into. */
@@ -79,6 +91,11 @@ export class YouTubeEngine {
 
   setCrossfadeTarget(target: (() => void) | null): void {
     this.crossfadeTarget = target
+  }
+
+  /** Called when the current video reaches its end (looping is decided by the app). */
+  setOnEnded(handler: (() => void) | null): void {
+    this.onEnded = handler
   }
 
   play(track: YouTubeTrack): void {
@@ -132,13 +149,20 @@ export class YouTubeEngine {
   }
 
   stop(): void {
-    this.cancelFade()
-    this.stopTicking()
     const {player} = this
-    if (player !== null) {
-      player.stopVideo()
+    if (player !== null && this.settings.fadeOutMs > 0) {
+      this.startFadeTo(0, this.settings.fadeOutMs, () => {
+        player.stopVideo()
+        this.currentTrack = null
+      })
+    } else {
+      this.cancelFade()
+      if (player !== null) {
+        player.stopVideo()
+      }
+      this.currentTrack = null
     }
-    this.currentTrack = null
+    this.stopTicking()
     this.setState((s) => ({ ...INITIAL_PLAYER_STATE, volume: s.volume }))
   }
 
@@ -149,10 +173,50 @@ export class YouTubeEngine {
       return
     }
     this.setState((s) => ({ ...s, isPlaying: false }))
-    this.startFadeTo(0, () => {
+    this.startFadeTo(0, this.settings.crossfadeMs, () => {
       player.stopVideo()
       this.currentTrack = null
     })
+  }
+
+  /** Fades out and pauses (the video stays loaded, position kept). */
+  pause(): void {
+    const {player} = this
+    if (player === null) {
+      return
+    }
+    if (player.getPlayerState() !== window.YT?.PlayerState.PLAYING) {
+      return
+    }
+    this.stopTicking()
+    this.setState((s) => ({ ...s, isPlaying: false }))
+    this.startFadeTo(0, PAUSE_FADE_MS, () => {
+      player.pauseVideo()
+    })
+  }
+
+  /** Fades back in and resumes the paused video. */
+  resume(): void {
+    const {player} = this
+    if (player === null) {
+      return
+    }
+    if (player.getPlayerState() !== window.YT?.PlayerState.PAUSED) {
+      return
+    }
+    player.playVideo()
+    // The PLAYING state change fades the volume back in.
+  }
+
+  /** Restarts the current video from the beginning (used for looping). */
+  restart(): void {
+    const {player} = this
+    if (player === null) {
+      return
+    }
+    player.seekTo(0, true)
+    player.playVideo()
+    this.setState((s) => ({ ...s, currentTime: 0 }))
   }
 
   setVolume(level: number): void {
@@ -236,26 +300,22 @@ export class YouTubeEngine {
       const target = Math.round(this.masterVolume(this.volume) * 100)
       const current = player?.getVolume() ?? 0
       if (current < target) {
-        this.startFadeTo(target)
+        this.startFadeTo(target, this.settings.fadeInMs)
       }
       this.crossfadeTarget?.()
     } else if (state === yt.PlayerState.PAUSED) {
       this.stopTicking()
       this.setState((s) => ({ ...s, isPlaying: false }))
     } else if (state === yt.PlayerState.ENDED) {
-      // Loop the track, like the original site.
+      // Looping vs. queue advancement is decided by the app.
       this.stopTicking()
-      const {player} = this
-      if (player !== null) {
-        player.seekTo(0, true)
-        player.playVideo()
-      }
+      this.onEnded?.()
     } else if (state === yt.PlayerState.BUFFERING) {
       this.setState((s) => ({ ...s, isLoading: true }))
     }
   }
 
-  private startFadeTo(target: number, onDone?: () => void): void {
+  private startFadeTo(target: number, ms: number, onDone?: () => void): void {
     const {player} = this
     if (player === null) {
       return
@@ -266,8 +326,9 @@ export class YouTubeEngine {
       return
     }
     const start = performance.now()
+    const duration = Math.max(1, ms)
     const step = () => {
-      const t = Math.min(1, (performance.now() - start) / FADE_MS)
+      const t = Math.min(1, (performance.now() - start) / duration)
       player.setVolume(Math.round(from + (target - from) * t))
       if (t < 1) {
         this.fadeRafId = requestAnimationFrame(step)

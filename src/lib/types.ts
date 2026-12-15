@@ -16,6 +16,8 @@ export interface LocalTrack extends TrackBase {
   kind: 'local'
   url: string
   artUrl?: string
+  /** Sub-chapters from the playlist's `.metafile`, if any. */
+  chapters?: Chapter[]
 }
 
 /** A YouTube video, either from `src/music/youtube.txt` or added at runtime. */
