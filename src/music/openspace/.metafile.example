@@ -1,0 +1,14 @@
+{
+  "name": "Open Space",
+  "order": [],
+  "tracks": [
+    {
+      "file": "01.mp3",
+      "title": "Example Title",
+      "chapters": [
+        { "time": 0, "title": "Intro" },
+        { "time": 120, "title": "Main theme" }
+      ]
+    }
+  ]
+}

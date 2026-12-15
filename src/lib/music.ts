@@ -1,10 +1,13 @@
 import { prettify } from './format'
-import type { LocalTrack, Playlist } from './types'
+import type { Chapter, LocalTrack, Playlist } from './types'
 
 /**
  * Local music lives in `src/music/`. Each subfolder is one playlist; audio
  * files inside it are the tracks. An image with the same base name as an
  * audio file (e.g. `01.mp3` + `01.png`) is used as the track artwork.
+ *
+ * A playlist folder may contain a `.metafile` (JSON) that determines the
+ * structure: display name, track order, per-track titles and sub-chapters.
  *
  * Vite resolves the globs at build time, so adding a file to the folder is
  * all that is needed to add a track or a whole new playlist.
@@ -21,8 +24,29 @@ const artUrls = import.meta.glob('../music/**/*.{png,jpg,jpeg,webp,avif,gif}', {
   import: 'default'
 }) as Record<string, string>
 
+const metaFiles = import.meta.glob('../music/**/.metafile', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+  // Dotfiles are skipped by default; `exhaustive` includes hidden files.
+  exhaustive: true
+}) as Record<string, string>
+
 const MUSIC_PREFIX = '../music/'
 const ART_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'] as const
+
+/** Structure of a playlist's `.metafile` (all fields optional). */
+interface MetaFile {
+  name?: unknown
+  order?: unknown
+  tracks?: unknown
+}
+
+interface MetaTrackEntry {
+  file?: unknown
+  title?: unknown
+  chapters?: unknown
+}
 
 function toPosix(path: string): string {
   return path.replace(/\\/g, '/')
@@ -38,9 +62,58 @@ function findArtUrl(basePath: string): string | undefined {
   return undefined
 }
 
+function parseMetaFile(raw: string | undefined): MetaFile | null {
+  if (raw === undefined) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    return parsed as MetaFile
+  } catch {
+    return null
+  }
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+}
+
+function asTrackEntries(value: unknown): MetaTrackEntry[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (v): v is MetaTrackEntry => v !== null && typeof v === 'object' && !Array.isArray(v)
+      )
+    : []
+}
+
+function parseChapters(value: unknown): Chapter[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const chapters = value
+    .filter(
+      (c): c is { time: number; title: string } =>
+        c !== null &&
+        typeof c === 'object' &&
+        typeof (c as { time?: unknown }).time === 'number' &&
+        typeof (c as { title?: unknown }).title === 'string'
+    )
+    .map((c) => ({ time: c.time, title: c.title }))
+    .sort((a, b) => a.time - b.time)
+  return chapters.length > 0 ? chapters : undefined
+}
+
+interface DiscoveredTrack {
+  track: LocalTrack
+  fileName: string
+}
+
 /** Discovers all local playlists from the music folder. */
 export function discoverLocalPlaylists(): Playlist[] {
-  const byPlaylist = new Map<string, LocalTrack[]>()
+  const byFolder = new Map<string, DiscoveredTrack[]>()
 
   for (const [path, url] of Object.entries(audioUrls)) {
     const relative = toPosix(path).slice(MUSIC_PREFIX.length)
@@ -48,14 +121,13 @@ export function discoverLocalPlaylists(): Playlist[] {
     const fileName = segments.at(-1) ?? ''
     const baseName = fileName.replace(/\.[^.]+$/, '')
     const folder = segments.length > 1 ? (segments[0] ?? 'Music') : 'Music'
-    const playlistName = prettify(folder)
     const basePath = toPosix(path).replace(/\.[^.]+$/, '')
 
     const track: LocalTrack = {
       id: `local:${relative}`,
       kind: 'local',
       title: prettify(baseName),
-      playlist: playlistName,
+      playlist: prettify(folder),
       url
     }
     const artUrl = findArtUrl(basePath)
@@ -63,20 +135,61 @@ export function discoverLocalPlaylists(): Playlist[] {
       track.artUrl = artUrl
     }
 
-    const tracks = byPlaylist.get(playlistName)
-    if (tracks === undefined) {
-      byPlaylist.set(playlistName, [track])
+    const list = byFolder.get(folder)
+    if (list === undefined) {
+      byFolder.set(folder, [{ track, fileName }])
     } else {
-      tracks.push(track)
+      list.push({ track, fileName })
     }
   }
 
-  return [...byPlaylist.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, tracks]) => ({
-      name,
-      tracks: [...tracks].sort((a, b) =>
-        a.title.localeCompare(b.title, undefined, { numeric: true })
-      )
-    }))
+  const playlists: Playlist[] = []
+  for (const [folder, discovered] of byFolder) {
+    const meta = parseMetaFile(metaFiles[`../music/${folder}/.metafile`])
+    const name =
+      typeof meta?.name === 'string' && meta.name !== '' ? meta.name : prettify(folder)
+
+    // Track order: explicit `order` list first, then natural file name.
+    const orderIndex = new Map<string, number>()
+    asStringArray(meta?.order).forEach((file, index) => {
+      if (!orderIndex.has(file)) {
+        orderIndex.set(file, index)
+      }
+    })
+    const ordered = [...discovered].sort((a, b) => {
+      const ia = orderIndex.get(a.fileName) ?? Number.MAX_SAFE_INTEGER
+      const ib = orderIndex.get(b.fileName) ?? Number.MAX_SAFE_INTEGER
+      if (ia !== ib) {
+        return ia - ib
+      }
+      return a.fileName.localeCompare(b.fileName, undefined, { numeric: true })
+    })
+
+    // Per-track titles and sub-chapters from the metafile.
+    const metaByFile = new Map<string, MetaTrackEntry>()
+    for (const entry of asTrackEntries(meta?.tracks)) {
+      if (typeof entry.file === 'string' && !metaByFile.has(entry.file)) {
+        metaByFile.set(entry.file, entry)
+      }
+    }
+
+    const tracks = ordered.map(({ track, fileName }) => {
+      const next: LocalTrack = { ...track, playlist: name }
+      const entry = metaByFile.get(fileName)
+      if (entry !== undefined) {
+        if (typeof entry.title === 'string' && entry.title !== '') {
+          next.title = entry.title
+        }
+        const chapters = parseChapters(entry.chapters)
+        if (chapters !== undefined) {
+          next.chapters = chapters
+        }
+      }
+      return next
+    })
+
+    playlists.push({ name, tracks })
+  }
+
+  return playlists.sort((a, b) => a.name.localeCompare(b.name))
 }
