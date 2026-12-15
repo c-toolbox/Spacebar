@@ -37,6 +37,9 @@ export interface AudioUrlTrack extends TrackBase {
 export type Track = LocalTrack | YouTubeTrack | AudioUrlTrack
 
 export interface Playlist {
+  id: string
   name: string
+  /** Built-in playlists come from the music folder; temporary ones are created at runtime. */
+  builtIn: boolean
   tracks: Track[]
 }

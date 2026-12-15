@@ -1,5 +1,13 @@
 import { prettify } from './format'
-import type { Chapter, LocalTrack, Playlist } from './types'
+import type {
+  AudioUrlTrack,
+  Chapter,
+  LocalTrack,
+  Playlist,
+  Track,
+  YouTubeTrack
+} from './types'
+import { fetchYouTubeTitle, loadYouTubeTracks, YOUTUBE_PLAYLIST_NAME } from './youtube'
 
 /**
  * Local music lives in `src/music/`. Each subfolder is one playlist; audio
@@ -11,6 +19,11 @@ import type { Chapter, LocalTrack, Playlist } from './types'
  *
  * Vite resolves the globs at build time, so adding a file to the folder is
  * all that is needed to add a track or a whole new playlist.
+ *
+ * On top of the built-in playlists (folders + `youtube.txt`) the user can
+ * create temporary playlists at runtime and add YouTube / direct-URL tracks
+ * to any playlist. Runtime changes live in memory only — nothing is written
+ * to the music folder.
  */
 const audioUrls = import.meta.glob('../music/**/*.{mp3,ogg,flac,wav,m4a,webm}', {
   eager: true,
@@ -33,6 +46,7 @@ const metaFiles = import.meta.glob('../music/**/.metafile', {
 }) as Record<string, string>
 
 const MUSIC_PREFIX = '../music/'
+const YOUTUBE_PLAYLIST_ID = 'local:youtube'
 const ART_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'] as const
 
 /** Structure of a playlist's `.metafile` (all fields optional). */
@@ -188,8 +202,163 @@ export function discoverLocalPlaylists(): Playlist[] {
       return next
     })
 
-    playlists.push({ name, tracks })
+    playlists.push({ id: `local:${folder}`, name, builtIn: true, tracks })
   }
 
   return playlists.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function buildYouTubePlaylist(): Playlist | null {
+  const tracks = loadYouTubeTracks()
+  if (tracks.length === 0) {
+    return null
+  }
+  return {
+    id: YOUTUBE_PLAYLIST_ID,
+    name: YOUTUBE_PLAYLIST_NAME,
+    builtIn: true,
+    tracks: tracks.map((track) => ({ ...track, playlist: YOUTUBE_PLAYLIST_NAME }))
+  }
+}
+
+const youtubePlaylist = buildYouTubePlaylist()
+let playlists: Playlist[] = [
+  ...discoverLocalPlaylists(),
+  ...(youtubePlaylist !== null ? [youtubePlaylist] : [])
+].sort((a, b) => a.name.localeCompare(b.name))
+
+let snapshot: Playlist[] = playlists
+let tempCounter = 0
+const listeners = new Set<() => void>()
+
+function refresh(): void {
+  snapshot = playlists
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
+/** Subscribe to playlist changes (pairs with `useSyncExternalStore`). */
+export function subscribePlaylists(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** Stable snapshot of all playlists; its identity changes on every mutation. */
+export function getPlaylistsSnapshot(): Playlist[] {
+  return snapshot
+}
+
+/** Creates a new temporary (in-memory, unsaved) playlist. */
+export function createPlaylist(name = 'New playlist'): Playlist {
+  const playlist: Playlist = {
+    id: `temp:${++tempCounter}`,
+    name,
+    builtIn: false,
+    tracks: []
+  }
+  playlists = [...playlists, playlist]
+  refresh()
+  return playlist
+}
+
+/** Renames a playlist (usually a temporary one). */
+export function renamePlaylist(id: string, name: string): void {
+  const trimmed = name.trim()
+  if (trimmed === '') {
+    return
+  }
+  playlists = playlists.map((playlist) =>
+    playlist.id === id ? { ...playlist, name: trimmed } : playlist
+  )
+  refresh()
+}
+
+/**
+ * Adds a YouTube video to a playlist. Returns the new track, or an error
+ * when the video is already part of that playlist.
+ */
+export function addYouTubeTrack(
+  playlistId: string,
+  videoId: string,
+  title: string,
+  startSeconds?: number
+): Track | { error: string } {
+  const playlist = playlists.find((p) => p.id === playlistId)
+  if (playlist === undefined) {
+    return { error: 'Unknown playlist' }
+  }
+  const id = `youtube:${videoId}`
+  if (playlist.tracks.some((track) => track.id === id)) {
+    return { error: 'That video is already in this playlist' }
+  }
+  const track: YouTubeTrack = {
+    id,
+    kind: 'youtube',
+    videoId,
+    startSeconds,
+    title,
+    playlist: playlist.name,
+    chapters: []
+  }
+  playlists = playlists.map((p) =>
+    p.id === playlistId ? { ...p, tracks: [...p.tracks, track] } : p
+  )
+  refresh()
+  return track
+}
+
+/**
+ * Adds a direct audio URL to a playlist. Returns the new track, or an error
+ * when the URL is already part of that playlist.
+ */
+export function addAudioTrack(
+  playlistId: string,
+  url: string,
+  title: string
+): Track | { error: string } {
+  const playlist = playlists.find((p) => p.id === playlistId)
+  if (playlist === undefined) {
+    return { error: 'Unknown playlist' }
+  }
+  const id = `url:${url}`
+  if (playlist.tracks.some((track) => track.id === id)) {
+    return { error: 'That URL is already in this playlist' }
+  }
+  const track: AudioUrlTrack = {
+    id,
+    kind: 'audio-url',
+    url,
+    title,
+    playlist: playlist.name
+  }
+  playlists = playlists.map((p) =>
+    p.id === playlistId ? { ...p, tracks: [...p.tracks, track] } : p
+  )
+  refresh()
+  return track
+}
+
+/**
+ * Resolves the real titles of the YouTube playlist (called once at startup).
+ * Titles fall back to `YouTube <id>` when offline.
+ */
+export function resolveYouTubeTitles(): void {
+  const playlist = playlists.find((p) => p.id === YOUTUBE_PLAYLIST_ID)
+  if (playlist === undefined) {
+    return
+  }
+  void Promise.all(
+    playlist.tracks.map(async (track) => {
+      if (track.kind !== 'youtube') {
+        return track
+      }
+      return { ...track, title: await fetchYouTubeTitle(track.videoId) }
+    })
+  ).then((tracks) => {
+    playlists = playlists.map((p) => (p.id === YOUTUBE_PLAYLIST_ID ? { ...p, tracks } : p))
+    refresh()
+  })
 }

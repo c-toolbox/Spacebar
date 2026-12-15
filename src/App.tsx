@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   ActionIcon,
+  Alert,
+  Box,
   Button,
   Group,
+  Modal,
+  Stack,
   Tabs,
   Text,
   TextInput,
+  Tooltip
 } from '@mantine/core'
-import { IconSettings } from '@tabler/icons-react'
+import {
+  IconAlertCircle,
+  IconPencil,
+  IconPlus,
+  IconSettings
+} from '@tabler/icons-react'
 
 import { PasswordGate } from './components/PasswordGate'
 import { PlayerBar } from './components/PlayerBar'
@@ -15,22 +25,23 @@ import { QueuePanel } from './components/QueuePanel'
 import { SettingsModal } from './components/SettingsModal'
 import { TrackGrid } from './components/TrackGrid'
 import { VolumeControl } from './components/VolumeControl'
-import { VolumeMeter } from './components/VolumeMeter'
 import { fetchAudioTitle } from './lib/audioMeta'
 import { prettify } from './lib/format'
-import { discoverLocalPlaylists } from './lib/music'
-import { useSettings } from './lib/settings'
-import type { AudioUrlTrack, Playlist, Track, YouTubeTrack } from './lib/types'
 import {
-  fetchYouTubeTitle,
-  loadYouTubeTracks,
-  parseYouTubeUrl,
-  YOUTUBE_PLAYLIST_NAME
-} from './lib/youtube'
+  addAudioTrack,
+  addYouTubeTrack,
+  createPlaylist,
+  getPlaylistsSnapshot,
+  renamePlaylist,
+  resolveYouTubeTitles,
+  subscribePlaylists
+} from './lib/music'
+import { useSettings } from './lib/settings'
+import type { Playlist, Track } from './lib/types'
+import { fetchYouTubeTitle, parseYouTubeUrl } from './lib/youtube'
 import { INITIAL_PLAYER_STATE } from './player/audioEngine'
 import { useAudioPlayer, useYouTubePlayer } from './player/usePlayer'
 
-const TEMPORARY_PLAYLIST_NAME = 'Temporary'
 const AUDIO_URL_PATTERN = /\.(mp3|ogg|oga|flac|wav|m4a|webm|opus)(\?.*)?$/i
 const REQUIRED_PASSWORD = (import.meta.env['VITE_PASSWORD'] as string | undefined) ?? ''
 const AUTH_STORAGE_KEY = 'openspace-music-auth'
@@ -47,13 +58,9 @@ function titleFromAudioUrl(rawUrl: string): string {
 }
 
 function MusicApp() {
-  const localPlaylists = useMemo(() => discoverLocalPlaylists(), [])
-  const [youtubeTracks, setYouTubeTracks] = useState<YouTubeTrack[]>(() =>
-    loadYouTubeTracks()
-  )
-  const [temporaryTracks, setTemporaryTracks] = useState<Track[]>([])
-  const [selectedPlaylist, setSelectedPlaylist] = useState<string | null>(
-    localPlaylists[0]?.name ?? null
+  const playlists = useSyncExternalStore(subscribePlaylists, getPlaylistsSnapshot)
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(
+    () => getPlaylistsSnapshot()[0]?.id ?? null
   )
   const [playerState, setPlayerState] = useState(INITIAL_PLAYER_STATE)
   const [newUrl, setNewUrl] = useState('')
@@ -61,6 +68,8 @@ function MusicApp() {
   const [isAdding, setIsAdding] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [queue, setQueue] = useState<Track[]>([])
+  const [renameTarget, setRenameTarget] = useState<string | null>(null)
+  const [renameName, setRenameName] = useState('')
   const { settings, settingsRef, update } = useSettings()
 
   const audioEngineRef = useAudioPlayer(setPlayerState)
@@ -87,35 +96,13 @@ function MusicApp() {
 
   // Resolve the real titles of the YouTube playlist (once, at startup).
   useEffect(() => {
-    let cancelled = false
-    void Promise.all(
-      loadYouTubeTracks().map(async (track) => ({
-        ...track,
-        title: await fetchYouTubeTitle(track.videoId)
-      }))
-    ).then((tracks) => {
-      if (!cancelled) {
-        setYouTubeTracks(tracks)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
+    resolveYouTubeTitles()
   }, [])
 
-  const playlists = useMemo<Playlist[]>(() => {
-    const all: Playlist[] = [...localPlaylists]
-    if (youtubeTracks.length > 0) {
-      all.push({ name: YOUTUBE_PLAYLIST_NAME, tracks: youtubeTracks })
-    }
-    if (temporaryTracks.length > 0) {
-      all.push({ name: TEMPORARY_PLAYLIST_NAME, tracks: temporaryTracks })
-    }
-    return all
-  }, [localPlaylists, youtubeTracks, temporaryTracks])
-
-  const currentPlaylist = playlists.find((p) => p.name === selectedPlaylist) ?? null
-  const progress = playerState.duration > 0 ? playerState.currentTime / playerState.duration : 0
+  const currentPlaylist: Playlist | null =
+    playlists.find((playlist) => playlist.id === selectedPlaylistId) ?? null
+  const progress =
+    playerState.duration > 0 ? playerState.currentTime / playerState.duration : 0
 
   const playTrack = (track: Track) => {
     if (track.kind === 'youtube') {
@@ -125,17 +112,9 @@ function MusicApp() {
     }
   }
 
-  /** Starts a track and fills the queue with the rest of its context list. */
-  const startTrack = (track: Track, context: Track[]) => {
-    const index = context.findIndex((t) => t.id === track.id)
-    setQueue(index >= 0 ? context.slice(index + 1) : [])
-    historyRef.current = index > 0 ? context.slice(0, index) : []
-    playTrack(track)
-  }
-
   const handleSelect = (track: Track) => {
-    const context = currentPlaylist?.tracks ?? []
-    startTrack(track, context)
+    setAddError(null)
+    playTrack(track)
   }
 
   const handleAddToQueue = (track: Track) => {
@@ -219,10 +198,9 @@ function MusicApp() {
     } else if (playerState.current !== null) {
       engine?.resume()
     } else {
-      const playlist = currentPlaylist
-      const first = playlist?.tracks[0]
-      if (playlist !== null && first !== undefined) {
-        startTrack(first, playlist.tracks)
+      const first = currentPlaylist?.tracks[0]
+      if (first !== undefined) {
+        playTrack(first)
       }
     }
   }
@@ -271,7 +249,7 @@ function MusicApp() {
     ytEngineRef.current?.setOnEnded(() => handleEndedRef.current())
   }, [audioEngineRef, ytEngineRef])
 
-  // Live output level for the VU meter (null → pulse mode, e.g. YouTube).
+  // Live output level for the meter (null → pulse mode, e.g. YouTube).
   const getLevel = useCallback((): number | null => {
     const {current} = currentRef
     if (current === null || current.kind === 'youtube') {
@@ -280,39 +258,47 @@ function MusicApp() {
     return audioEngineRef.current?.getLevel() ?? 0
   }, [audioEngineRef])
 
+  const handleCreatePlaylist = () => {
+    const playlist = createPlaylist()
+    setSelectedPlaylistId(playlist.id)
+  }
+
+  const openRename = (playlist: Playlist) => {
+    setRenameTarget(playlist.id)
+    setRenameName(playlist.name)
+  }
+
+  const commitRename = () => {
+    if (renameTarget !== null) {
+      renamePlaylist(renameTarget, renameName)
+    }
+    setRenameTarget(null)
+  }
+
   const handleAdd = async () => {
     const trimmed = newUrl.trim()
     if (trimmed === '' || isAdding) {
       return
     }
     setAddError(null)
+    const target = currentPlaylist
+    if (target === null) {
+      setAddError('Create a playlist first')
+      return
+    }
 
     const youtube = parseYouTubeUrl(trimmed)
     if (youtube !== null) {
-      const id = `youtube:${youtube.videoId}`
-      if (
-        youtubeTracks.some((t) => t.id === id) ||
-        temporaryTracks.some((t) => t.id === id)
-      ) {
-        setAddError('That video is already in the list')
-        return
-      }
       setIsAdding(true)
       const title = await fetchYouTubeTitle(youtube.videoId)
-      const track: YouTubeTrack = {
-        id,
-        kind: 'youtube',
-        videoId: youtube.videoId,
-        startSeconds: youtube.startSeconds,
-        title,
-        playlist: YOUTUBE_PLAYLIST_NAME,
-        chapters: []
-      }
-      setTemporaryTracks((prev) => [...prev, track])
-      setSelectedPlaylist(YOUTUBE_PLAYLIST_NAME)
-      playTrack(track)
-      setNewUrl('')
+      const result = addYouTubeTrack(target.id, youtube.videoId, title, youtube.startSeconds)
       setIsAdding(false)
+      if ('error' in result) {
+        setAddError(result.error)
+        return
+      }
+      playTrack(result)
+      setNewUrl('')
       return
     }
 
@@ -327,50 +313,70 @@ function MusicApp() {
       setAddError('Not a YouTube or audio file URL')
       return
     }
-    const id = `url:${trimmed}`
-    if (temporaryTracks.some((t) => t.id === id)) {
-      setAddError('That URL is already in the list')
-      return
-    }
     setIsAdding(true)
     // Prefer the embedded metadata title, fall back to the file name.
     const metaTitle = await fetchAudioTitle(trimmed)
-    const track: AudioUrlTrack = {
-      id,
-      kind: 'audio-url',
-      url: trimmed,
-      title: metaTitle ?? titleFromAudioUrl(trimmed),
-      playlist: TEMPORARY_PLAYLIST_NAME
-    }
-    setTemporaryTracks((prev) => [...prev, track])
-    setSelectedPlaylist(TEMPORARY_PLAYLIST_NAME)
-    playTrack(track)
-    setNewUrl('')
+    const result = addAudioTrack(target.id, trimmed, metaTitle ?? titleFromAudioUrl(trimmed))
     setIsAdding(false)
+    if ('error' in result) {
+      setAddError(result.error)
+      return
+    }
+    playTrack(result)
+    setNewUrl('')
   }
 
   return (
-    <div className={"app"}>
-      <header className={"app-header"}>
-        <Tabs
-          value={selectedPlaylist}
-          onChange={(value) => {
-            if (value !== null) {
-              setSelectedPlaylist(value)
-            }
-          }}
-          className={"playlist-tabs"}
-          aria-label={"Playlists"}
-        >
-          <Tabs.List>
-            {playlists.map((playlist) => (
-              <Tabs.Tab key={playlist.name} value={playlist.name}>
-                {playlist.name}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs>
-        <Group gap={"sm"} align={"center"} className={"header-actions"}>
+    <Box className={"app"}>
+      <Box component={"header"} className={"app-header"}>
+        <Group gap={"sm"} align={"center"} wrap={"nowrap"} style={{flex: 1, minWidth: 0}}>
+          <Tabs
+            value={selectedPlaylistId}
+            onChange={(value) => {
+              if (value !== null) {
+                setSelectedPlaylistId(value)
+              }
+            }}
+            style={{flex: 1, minWidth: 0}}
+            aria-label={"Playlists"}
+          >
+            <Tabs.List>
+              {playlists.map((playlist) => (
+                <Tabs.Tab key={playlist.id} value={playlist.id}>
+                  <Group gap={4} wrap={"nowrap"}>
+                    <Text size={"sm"} fw={500} truncate>
+                      {playlist.name}
+                    </Text>
+                    {!playlist.builtIn && (
+                      <ActionIcon
+                        variant={"subtle"}
+                        size={"xs"}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          openRename(playlist)
+                        }}
+                        aria-label={`Rename ${playlist.name}`}
+                      >
+                        <IconPencil size={12} />
+                      </ActionIcon>
+                    )}
+                  </Group>
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs>
+          <Tooltip label={"New playlist"}>
+            <ActionIcon
+              variant={"subtle"}
+              size={"lg"}
+              onClick={handleCreatePlaylist}
+              aria-label={"New playlist"}
+            >
+              <IconPlus size={18} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+        <Group gap={"sm"} align={"center"} wrap={"nowrap"}>
           <TextInput
             aria-label={"Add track"}
             placeholder={"YouTube URL or direct audio URL"}
@@ -381,42 +387,51 @@ function MusicApp() {
                 void handleAdd()
               }
             }}
-            className={"add-track-input"}
+            style={{flex: 1, minWidth: '12rem'}}
           />
           <Button onClick={() => void handleAdd()} loading={isAdding}>
             Add
           </Button>
-          <ActionIcon
-            variant={"subtle"}
-            size={"lg"}
-            onClick={() => setSettingsOpen(true)}
-            aria-label={"Player settings"}
-          >
-            <IconSettings size={20} />
-          </ActionIcon>
+          <Tooltip label={"Player settings"}>
+            <ActionIcon
+              variant={"subtle"}
+              size={"lg"}
+              onClick={() => setSettingsOpen(true)}
+              aria-label={"Player settings"}
+            >
+              <IconSettings size={20} />
+            </ActionIcon>
+          </Tooltip>
         </Group>
-      </header>
-      <main className={"app-main"}>
-        {addError !== null && (
-          <Text size={"xs"} c={"red"}>
-            {addError}
-          </Text>
-        )}
-        <TrackGrid
-          tracks={currentPlaylist?.tracks ?? []}
-          activeId={playerState.current?.id ?? null}
-          loadingId={playerState.isLoading ? (playerState.current?.id ?? null) : null}
-          progress={progress}
-          onSelect={handleSelect}
-          onQueue={handleAddToQueue}
-        />
-        <QueuePanel
-          items={queue}
-          onJump={handleJumpTo}
-          onRemove={handleRemoveFromQueue}
-          onMove={handleMoveInQueue}
-        />
-      </main>
+      </Box>
+      <Box component={"main"} className={"app-main"}>
+        <Stack gap={"md"}>
+          {addError !== null && (
+            <Alert
+              icon={<IconAlertCircle size={14} />}
+              color={"red"}
+              variant={"light"}
+              style={{padding: '0.25rem 0.75rem'}}
+            >
+              <Text size={"xs"}>{addError}</Text>
+            </Alert>
+          )}
+          <TrackGrid
+            tracks={currentPlaylist?.tracks ?? []}
+            activeId={playerState.current?.id ?? null}
+            loadingId={playerState.isLoading ? (playerState.current?.id ?? null) : null}
+            progress={progress}
+            onSelect={handleSelect}
+            onQueue={handleAddToQueue}
+          />
+          <QueuePanel
+            items={queue}
+            onJump={handleJumpTo}
+            onRemove={handleRemoveFromQueue}
+            onMove={handleMoveInQueue}
+          />
+        </Stack>
+      </Box>
       <PlayerBar
         track={playerState.current}
         isPlaying={playerState.isPlaying}
@@ -424,31 +439,64 @@ function MusicApp() {
         error={playerState.error}
         currentTime={playerState.currentTime}
         duration={playerState.duration}
+        loop={settings.loop}
+        onToggleLoop={() => update({loop: !settings.loop})}
         onPlayPause={handlePlayPause}
         onNext={handleNext}
         onPrev={handlePrev}
         onStop={handleStop}
         onSeek={handleSeek}
       />
-      <aside className={"app-volume"} aria-label={"Volume control"}>
-        <VolumeControl volume={playerState.volume} onChange={handleVolume} />
-        <VolumeMeter getLevel={getLevel} isPlaying={playerState.isPlaying} />
-      </aside>
+      <Box component={"aside"} className={"app-volume"} aria-label={"Volume control"}>
+        <VolumeControl
+          volume={playerState.volume}
+          onChange={handleVolume}
+          getLevel={getLevel}
+          isPlaying={playerState.isPlaying}
+        />
+      </Box>
       <SettingsModal
         opened={settingsOpen}
         settings={settings}
         onChange={update}
         onClose={() => setSettingsOpen(false)}
       />
-      <div className={"youtube-host"} ref={ytContainerRef} aria-hidden={"true"} />
-    </div>
+      <Modal
+        opened={renameTarget !== null}
+        onClose={() => setRenameTarget(null)}
+        title={"Rename playlist"}
+        centered
+      >
+        <Stack>
+          <TextInput
+            label={"Playlist name"}
+            value={renameName}
+            onChange={(event) => setRenameName(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                commitRename()
+              }
+            }}
+            autoFocus
+          />
+          <Group justify={"flex-end"}>
+            <Button variant={"default"} onClick={() => setRenameTarget(null)}>
+              Cancel
+            </Button>
+            <Button onClick={commitRename} disabled={renameName.trim() === ''}>
+              Save
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+      <Box className={"youtube-host"} ref={ytContainerRef} aria-hidden />
+    </Box>
   )
 }
 
 function App() {
   const [unlocked, setUnlocked] = useState(
-    () =>
-      REQUIRED_PASSWORD === '' || sessionStorage.getItem(AUTH_STORAGE_KEY) === 'granted'
+    () => REQUIRED_PASSWORD === '' || sessionStorage.getItem(AUTH_STORAGE_KEY) === 'granted'
   )
 
   if (REQUIRED_PASSWORD !== '' && !unlocked) {

@@ -48,7 +48,7 @@ function FadeField({ label, valueMs, onChange }: FadeFieldProps) {
   )
 }
 
-/** Player settings: fade durations, looping and peak normalization. */
+/** Player settings: fade durations and peak normalization. */
 export function SettingsModal({ opened, settings, onChange, onClose }: SettingsModalProps) {
   const setCrossfade = useCallback(
     (ms: number) => onChange({ crossfadeMs: ms }),
@@ -67,21 +67,6 @@ export function SettingsModal({ opened, settings, onChange, onClose }: SettingsM
         />
         <FadeField label={"Fade in"} valueMs={settings.fadeInMs} onChange={setFadeIn} />
         <FadeField label={"Fade out (stop)"} valueMs={settings.fadeOutMs} onChange={setFadeOut} />
-        <Group justify={"space-between"} align={"center"}>
-          <div>
-            <Text size={"sm"} fw={500}>
-              Loop track
-            </Text>
-            <Text size={"xs"} c={"dimmed"}>
-              Replay the track when it ends instead of advancing the queue
-            </Text>
-          </div>
-          <Switch
-            checked={settings.loop}
-            onChange={(event) => onChange({ loop: event.currentTarget.checked })}
-            aria-label={"Loop track"}
-          />
-        </Group>
         <Group justify={"space-between"} align={"center"}>
           <div>
             <Text size={"sm"} fw={500}>

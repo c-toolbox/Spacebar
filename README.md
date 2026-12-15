@@ -15,18 +15,22 @@ files, YouTube videos and direct audio URLs, with crossfading between tracks
 - **YouTube playlist** — videos listed in `src/music/youtube.txt`, played
   through the YouTube IFrame API (loaded lazily on first play).
 - **Temporary tracks** — paste a YouTube URL or a direct audio file URL into
-  the input in the header to add and play it immediately. Direct audio URLs
-  get their real name from the file's embedded metadata (ID3v2 / OGG / FLAC)
+  the input in the header to add it to the **currently selected playlist**
+  (unsaved, in memory only) and play it immediately. Direct audio URLs get
+  their real name from the file's embedded metadata (ID3v2 / OGG / FLAC)
   when available, otherwise the file name is used. The same URL/video can't
-  be added twice.
-- **Queue** — click a track to play it (the rest of its playlist becomes the
-  queue), use the `+` button on a tile to add a track, then reorder, remove
-  or jump to entries in the "Up next" panel.
+  be added to the same playlist twice.
+- **Temporary playlists** — the `+` button next to the tabs creates a new
+  (unsaved) playlist; the pencil icon on its tab renames it.
+- **Queue** — use the `+` button on a tile to add tracks to the queue, then
+  reorder, remove or jump to entries in the always-visible "Up next" panel.
+  Playing a track does not fill the queue automatically.
 - **Transport controls** — Spotify-style bottom bar with previous,
-  play/pause (faded), next and stop, plus a full-width seek slider with
-  chapter markers.
-- **Looping** — tracks loop by default; turn it off in the settings to
-  advance through the queue instead.
+  play/pause (faded), next, stop and a **loop toggle**, plus a full-width
+  seek slider with chapter markers.
+- **Looping** — tracks loop by default; the loop button in the player bar
+  (highlighted when on) toggles it, so the player advances through the
+  queue instead.
 - **Crossfading player** — the incoming track fades in while the outgoing one
   fades out, across both playback engines. Crossfade, fade-in and fade-out
   durations are configurable in the settings (persisted to localStorage).
@@ -34,8 +38,9 @@ files, YouTube videos and direct audio URLs, with crossfading between tracks
   steady perceived loudness (local tracks only; YouTube audio can't be
   tapped).
 - **Volume control** — vertical 0–10 slider with the original site's
-  N / L / M / H color zones, a dB reference scale, and a live VU meter that
-  shows the actual output level (a gentle pulse for YouTube).
+  N / L / M / H color zones, a dB reference scale, and a single-bar live
+  output meter on a −60…0 dB scale (green → yellow → red; a gentle pulse
+  for YouTube where metering is impossible).
 - **Password gate** — set `VITE_PASSWORD` in `.env` to require a password
   before the player opens (empty value disables the gate).
 - **Mantine dark theme** — the app is dark-only; components (Tabs, Button,
@@ -118,14 +123,18 @@ Titles are fetched at runtime via noembed's oEmbed endpoint and fall back to
 
 The input in the header accepts:
 
-- a YouTube URL (any supported shape) — added to a **YouTube** playlist, or
-- a direct audio file URL (e.g. `https://example.com/song.mp3`) — added to a
-  **Temporary** playlist.
+- a YouTube URL (any supported shape), or
+- a direct audio file URL (e.g. `https://example.com/song.mp3`).
+
+Both are added to the **currently selected playlist** (built-in or
+temporary) and played immediately. The addition is in-memory only — the
+music folder and `.metafile` are never modified.
 
 The app fetches the audio file and reads the embedded title (ID3v2 `TIT2`
 for MP3, `VORBIS_COMMENT` for OGG/FLAC) when the server allows CORS;
-otherwise the file name is used. Adding the same URL or video again is
-rejected. Temporary tracks live only for the current page session.
+otherwise the file name is used. Adding the same URL or video to the same
+playlist again is rejected. Temporary tracks and playlists live only for
+the current page session.
 
 ## Player settings
 
@@ -134,9 +143,10 @@ The gear icon in the header opens the settings (stored in localStorage):
 - **Crossfade between tracks** — overlap duration when switching tracks.
 - **Fade in** — duration when a track starts from silence.
 - **Fade out (stop)** — duration when playback is stopped.
-- **Loop track** — replay the track when it ends (default on); when off, the
-  player advances through the queue.
 - **Peak normalizer** — levels local audio via Web Audio (see note above).
+
+Looping is toggled directly in the player bar (repeat button, highlighted
+when on).
 
 ## Password gate
 
@@ -158,17 +168,17 @@ src/
 ├── theme.ts                 # Mantine theme (dark, blue primary)
 ├── index.css                # page skeleton (CSS grid) + custom control styles
 ├── components/
-│   ├── TrackTile.tsx        # square track button with progress + queue button
-│   ├── TrackGrid.tsx        # responsive grid of tiles
-│   ├── VolumeControl.tsx    # vertical 0–10 slider with dB scale
-│   ├── VolumeMeter.tsx      # live output meter (rAF-driven VU bars)
-│   ├── PlayerBar.tsx        # bottom bar: transport + seek + chapters
-│   ├── QueuePanel.tsx       # "Up next" list (jump / reorder / remove)
-│   ├── SettingsModal.tsx    # fades, loop, normalizer
+│   ├── TrackTile.tsx        # square track button with title, progress + queue button
+│   ├── TrackGrid.tsx        # responsive grid of tiles (min 250px)
+│   ├── VolumeControl.tsx    # vertical 0–10 slider with dB scale + output meter
+│   ├── VolumeMeter.tsx      # single-bar live output meter (−60…0 dB, rAF-driven)
+│   ├── PlayerBar.tsx        # bottom bar: transport (incl. loop) + seek + chapters
+│   ├── QueuePanel.tsx       # always-visible "Up next" list (jump / reorder / remove)
+│   ├── SettingsModal.tsx    # fades, normalizer
 │   └── PasswordGate.tsx     # VITE_PASSWORD gate
 ├── lib/
 │   ├── types.ts             # Track / Playlist / Chapter types
-│   ├── music.ts             # discovers local playlists + .metafile
+│   ├── music.ts             # playlist store: local + .metafile + YouTube + temp
 │   ├── settings.ts          # player settings (localStorage)
 │   ├── audioMeta.ts         # embedded title extraction (ID3v2/OGG/FLAC)
 │   ├── youtube.ts           # URL parsing, chapter parsing, list loading

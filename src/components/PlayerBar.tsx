@@ -1,8 +1,12 @@
-import { useEffect, useRef } from 'react'
 import {
   ActionIcon,
+  Box,
   Group,
+  Image,
+  Slider,
+  Stack,
   Text,
+  Tooltip
 } from '@mantine/core'
 import {
   IconMusic,
@@ -11,6 +15,7 @@ import {
   IconPlayerSkipBack,
   IconPlayerSkipForward,
   IconPlayerStop,
+  IconRepeat
 } from '@tabler/icons-react'
 
 import { formatTime } from '../lib/format'
@@ -23,6 +28,8 @@ interface PlayerBarProps {
   error: string | null
   currentTime: number
   duration: number
+  loop: boolean
+  onToggleLoop: () => void
   onPlayPause: () => void
   onNext: () => void
   onPrev: () => void
@@ -32,9 +39,10 @@ interface PlayerBarProps {
 
 /**
  * Spotify-style bottom bar: track info, transport controls (prev /
- * play-pause / next) and a full-width seek slider with chapter markers.
+ * play-pause / next / stop / loop) and a full-width seek slider with
+ * chapter markers.
  *
- * While a new track is loading the slider shows an indeterminate animation
+ * While a new track is loading the slider shows an indeterminate sweep
  * instead of snapping back to 0, which avoids the timeline flicker.
  */
 export function PlayerBar({
@@ -44,36 +52,43 @@ export function PlayerBar({
   error,
   currentTime,
   duration,
+  loop,
+  onToggleLoop,
   onPlayPause,
   onNext,
   onPrev,
   onStop,
   onSeek
 }: PlayerBarProps) {
-  const seekRef = useRef<HTMLInputElement>(null)
-  const progress = duration > 0 ? (currentTime / duration) * 100 : 0
-
-  // Keep the WebKit fill in sync with playback (driven by a live value).
-  useEffect(() => {
-    seekRef.current?.style.setProperty('--seek-progress', `${progress}%`)
-  }, [progress])
-
   const chapters: Chapter[] =
     track !== null && track.kind !== 'audio-url' ? (track.chapters ?? []) : []
   const currentChapter =
     chapters.find((c) => c.time <= currentTime + 0.5) ?? undefined
 
   return (
-    <div className={"playerbar"}>
-      <div className={"playerbar-info"}>
-        <span className={"playerbar-art"}>
+    <Box component={"footer"} className={"playerbar"}>
+      <Group gap={"md"} align={"center"} wrap={"nowrap"} style={{minWidth: 0}}>
+        <Box
+          component={"span"}
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            inlineSize: 48,
+            blockSize: 48,
+            flex: 'none',
+            borderRadius: 8,
+            overflow: 'hidden',
+            backgroundColor: 'var(--mantine-color-dark-6)',
+            color: 'var(--mantine-color-dark-2)'
+          }}
+        >
           {track?.kind === 'local' && track.artUrl !== undefined ? (
-            <img src={track.artUrl} alt={""} />
+            <Image src={track.artUrl} alt={""} fit={"cover"} w={"100%"} h={"100%"} />
           ) : (
             <IconMusic size={20} />
           )}
-        </span>
-        <div className={"playerbar-meta"}>
+        </Box>
+        <Box style={{minWidth: 0}}>
           <Text fw={600} size={"sm"} truncate>
             {track?.title ?? 'Nothing playing'}
           </Text>
@@ -82,78 +97,116 @@ export function PlayerBar({
               ? `${currentChapter.title} · ${track?.playlist ?? ''}`
               : (track?.playlist ?? 'Select a track to start')}
           </Text>
-        </div>
-      </div>
+        </Box>
+      </Group>
 
-      <div className={"playerbar-center"}>
-        <Group gap={"sm"} justify={"center"}>
-          <ActionIcon variant={"subtle"} size={"lg"} onClick={onPrev} aria-label={"Previous track"}>
-            <IconPlayerSkipBack size={18} />
-          </ActionIcon>
-          <ActionIcon
-            variant={"filled"}
-            color={"blue"}
-            size={"lg"}
-            onClick={onPlayPause}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-          >
-            {isPlaying ? <IconPlayerPause size={20} /> : <IconPlayerPlay size={20} />}
-          </ActionIcon>
-          <ActionIcon variant={"subtle"} size={"lg"} onClick={onNext} aria-label={"Next track"}>
-            <IconPlayerSkipForward size={18} />
-          </ActionIcon>
-          <ActionIcon
-            variant={"subtle"}
-            size={"md"}
-            onClick={onStop}
-            aria-label={"Stop"}
-            title={"Stop"}
-          >
-            <IconPlayerStop size={14} />
-          </ActionIcon>
+      <Stack gap={4} style={{minWidth: 0}}>
+        <Group gap={"sm"} justify={"center"} wrap={"nowrap"}>
+          <Tooltip label={"Previous"}>
+            <ActionIcon variant={"subtle"} size={"lg"} onClick={onPrev} aria-label={"Previous track"}>
+              <IconPlayerSkipBack size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={isPlaying ? 'Pause' : 'Play'}>
+            <ActionIcon
+              variant={"filled"}
+              color={"blue"}
+              size={"lg"}
+              onClick={onPlayPause}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+            >
+              {isPlaying ? <IconPlayerPause size={20} /> : <IconPlayerPlay size={20} />}
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={"Next"}>
+            <ActionIcon variant={"subtle"} size={"lg"} onClick={onNext} aria-label={"Next track"}>
+              <IconPlayerSkipForward size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={"Stop"}>
+            <ActionIcon variant={"subtle"} size={"md"} onClick={onStop} aria-label={"Stop"}>
+              <IconPlayerStop size={14} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={loop ? 'Loop: on' : 'Loop: off'}>
+            <ActionIcon
+              variant={loop ? 'light' : 'subtle'}
+              color={loop ? 'blue' : 'gray'}
+              size={"md"}
+              onClick={onToggleLoop}
+              aria-pressed={loop}
+              aria-label={"Loop track"}
+            >
+              <IconRepeat size={15} />
+            </ActionIcon>
+          </Tooltip>
         </Group>
-        <div className={"playerbar-seek"}>
-          <Text size={"xs"} c={"dimmed"} className={"playerbar-time"}>
+
+        <Group gap={"sm"} align={"center"} wrap={"nowrap"}>
+          <Text
+            size={"xs"}
+            c={"dimmed"}
+            style={{minInlineSize: '3.2rem', textAlign: 'center', fontVariantNumeric: 'tabular-nums'}}
+          >
             {formatTime(currentTime)}
           </Text>
-          <div className={"seek-wrap"}>
+          <Box pos={"relative"} style={{flex: 1, minWidth: 0}}>
             {duration > 0 &&
               chapters.map((chapter, i) => (
-                <button
-                  key={`${chapter.time}-${i}`}
-                  type={"button"}
-                  className={"seek-chapter"}
-                  style={{ insetInlineStart: `${(chapter.time / duration) * 100}%` }}
-                  onClick={() => onSeek(chapter.time)}
-                  title={chapter.title}
-                  aria-label={`Jump to chapter: ${chapter.title}`}
-                />
+                <Tooltip key={`${chapter.time}-${i}`} label={chapter.title} position={"top"}>
+                  <ActionIcon
+                    variant={"default"}
+                    size={"xs"}
+                    onClick={() => onSeek(chapter.time)}
+                    aria-label={`Jump to chapter: ${chapter.title}`}
+                    style={{
+                      position: 'absolute',
+                      top: '50%',
+                      translate: '-50% -50%',
+                      insetInlineStart: `${(chapter.time / duration) * 100}%`,
+                      width: 12,
+                      height: 12,
+                      padding: 0,
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--mantine-color-dark-2)',
+                      border: '1px solid var(--mantine-color-dark-9)',
+                      zIndex: 1
+                    }}
+                  />
+                </Tooltip>
               ))}
-            <input
-              ref={seekRef}
-              className={`seek-slider${isLoading ? ' seek-slider--loading' : ''}`}
-              type={"range"}
+            <Slider
+              value={Math.min(currentTime, duration)}
               min={0}
               max={Math.max(duration, 0.1)}
               step={0.1}
-              value={Math.min(currentTime, duration)}
-              onChange={(event) => onSeek(Number(event.target.value))}
+              onChange={(value) => onSeek(value)}
+              label={null}
               aria-label={"Seek"}
+              styles={{
+                track: {height: 6, borderRadius: 999},
+                thumb: {width: 14, height: 14}
+              }}
             />
-          </div>
-          <Text size={"xs"} c={"dimmed"} className={"playerbar-time"}>
+            {isLoading && <Box className={"seek-loading"} aria-hidden />}
+          </Box>
+          <Text
+            size={"xs"}
+            c={"dimmed"}
+            style={{minInlineSize: '3.2rem', textAlign: 'center', fontVariantNumeric: 'tabular-nums'}}
+          >
             {formatTime(duration)}
           </Text>
-        </div>
-      </div>
+        </Group>
+      </Stack>
 
-      <div className={"playerbar-right"}>
+      <Box style={{display: 'flex', justifyContent: 'flex-end', minWidth: 0}}>
         {error !== null && (
           <Text size={"xs"} c={"red"} truncate>
             {error}
           </Text>
         )}
-      </div>
-    </div>
+      </Box>
+    </Box>
   )
 }

@@ -1,6 +1,7 @@
 import { type FormEvent,useState } from 'react'
 import {
   Button,
+  Center,
   Group,
   Paper,
   PasswordInput,
@@ -35,8 +36,8 @@ export function PasswordGate({ password, onSuccess }: PasswordGateProps) {
   }
 
   return (
-    <main className={"gate"}>
-      <Paper className={"gate-card"} shadow={"md"} radius={"md"} withBorder>
+    <Center h={"100dvh"} p={"md"}>
+      <Paper shadow={"md"} radius={"md"} withBorder p={"xl"} style={{width: 'min(24rem, 100%)'}}>
         <Group justify={"center"}>
           <IconLock size={40} stroke={1.5} />
         </Group>
@@ -65,6 +66,6 @@ export function PasswordGate({ password, onSuccess }: PasswordGateProps) {
           </Stack>
         </form>
       </Paper>
-    </main>
+    </Center>
   )
 }

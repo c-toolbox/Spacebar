@@ -1,8 +1,15 @@
+import { Box, Text } from '@mantine/core'
+
 import { MAX_VOLUME_LEVEL } from '../player/audioEngine'
+
+import { VolumeMeter } from './VolumeMeter'
 
 interface VolumeControlProps {
   volume: number
   onChange: (level: number) => void
+  /** Returns the current output level 0–1, or null when metering is unavailable. */
+  getLevel: () => number | null
+  isPlaying: boolean
 }
 
 /** N/L/M/H zone label, like the original site's level indicator. */
@@ -32,16 +39,24 @@ const DB_TICKS = [
 ] as const
 
 /**
- * Vertical 0–10 volume slider built on a native range input. The track is
- * painted with the original site's color zones: N (gray), L (green),
- * M (yellow-green) and H (yellow). A dB scale runs along the left edge.
+ * Volume column: a single-bar live output meter (−60…0 dB) above a vertical
+ * 0–10 slider built on a native range input. The track is painted with the
+ * original site's color zones: N (gray), L (green), M (yellow-green) and H
+ * (yellow). A dB scale runs along the left edge.
  */
-export function VolumeControl({ volume, onChange }: VolumeControlProps) {
+export function VolumeControl({volume, onChange, getLevel, isPlaying}: VolumeControlProps) {
   return (
-    <div className={"volume"}>
-      <label className={"volume-label"} htmlFor={"volume-slider"}>
+    <Box
+      component={"section"}
+      aria-label={"Volume control"}
+      w={"100%"}
+      display={"flex"}
+      style={{flexDirection: 'column', alignItems: 'center', gap: '0.5rem'}}
+    >
+      <Text size={"xs"} fw={600} tt={"uppercase"} lts={"0.1em"} c={"dimmed"}>
         Volume
-      </label>
+      </Text>
+      <VolumeMeter getLevel={getLevel} isPlaying={isPlaying} />
       <div className={"volume-scale-row"}>
         <div className={"volume-scale"} aria-hidden={"true"}>
           {DB_TICKS.map((tick) => (
@@ -66,9 +81,9 @@ export function VolumeControl({ volume, onChange }: VolumeControlProps) {
           aria-valuetext={`Level ${volume} of ${MAX_VOLUME_LEVEL} (${zoneLabel(volume)})`}
         />
       </div>
-      <output className={"volume-value"} htmlFor={"volume-slider"}>
+      <Text size={"sm"} fw={700}>
         {zoneLabel(volume)}
-      </output>
-    </div>
+      </Text>
+    </Box>
   )
 }

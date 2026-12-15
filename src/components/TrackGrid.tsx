@@ -1,3 +1,5 @@
+import { Box, Text } from '@mantine/core'
+
 import type { Track } from '../lib/types'
 
 import { TrackTile } from './TrackTile'
@@ -12,7 +14,7 @@ interface TrackGridProps {
   onQueue?: ((track: Track) => void) | undefined
 }
 
-/** Responsive grid of track tiles; the column count adapts to the width. */
+/** Responsive grid of track tiles; columns are at least 250px wide. */
 export function TrackGrid({
   tracks,
   activeId,
@@ -21,10 +23,24 @@ export function TrackGrid({
   onSelect,
   onQueue
 }: TrackGridProps) {
+  if (tracks.length === 0) {
+    return (
+      <Text size={"sm"} c={"dimmed"}>
+        This playlist is empty — add a YouTube or audio URL above.
+      </Text>
+    )
+  }
   return (
-    <ul className={"track-grid"} role={"list"}>
+    <Box
+      role={"list"}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
+        gap: '0.75rem'
+      }}
+    >
       {tracks.map((track) => (
-        <li key={track.id}>
+        <Box key={track.id} role={"listitem"}>
           <TrackTile
             track={track}
             isActive={track.id === activeId}
@@ -33,8 +49,8 @@ export function TrackGrid({
             onSelect={onSelect}
             onQueue={onQueue}
           />
-        </li>
+        </Box>
       ))}
-    </ul>
+    </Box>
   )
 }
