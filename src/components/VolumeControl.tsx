@@ -1,15 +1,14 @@
-import { Box, Text } from '@mantine/core'
+import {Box, Text} from '@mantine/core'
 
-import { MAX_VOLUME_LEVEL } from '../player/audioEngine'
+import {MAX_VOLUME_LEVEL} from '../player/audioEngine'
 
-import { VolumeMeter } from './VolumeMeter'
+import {VolumeMeter} from './VolumeMeter'
 
 interface VolumeControlProps {
   volume: number
   onChange: (level: number) => void
   /** Returns the current output level 0–1, or null when metering is unavailable. */
   getLevel: () => number | null
-  isPlaying: boolean
 }
 
 /** N/L/M/H zone label, like the original site's level indicator. */
@@ -39,12 +38,13 @@ const DB_TICKS = [
 ] as const
 
 /**
- * Volume column: a single-bar live output meter (−60…0 dB) above a vertical
- * 0–10 slider built on a native range input. The track is painted with the
- * original site's color zones: N (gray), L (green), M (yellow-green) and H
- * (yellow). A dB scale runs along the left edge.
+ * Volume column: a vertical 0–10 slider built on a native range input. The
+ * track is painted with the original site's color zones: N (gray), L
+ * (green), M (yellow-green) and H (yellow). A dB scale runs along the left
+ * edge, and the live output meter is overlaid on the track as a darkened
+ * fill (see VolumeMeter).
  */
-export function VolumeControl({volume, onChange, getLevel, isPlaying}: VolumeControlProps) {
+export function VolumeControl({volume, onChange, getLevel}: VolumeControlProps) {
   return (
     <Box
       component={"section"}
@@ -56,7 +56,6 @@ export function VolumeControl({volume, onChange, getLevel, isPlaying}: VolumeCon
       <Text size={"xs"} fw={600} tt={"uppercase"} lts={"0.1em"} c={"dimmed"}>
         Volume
       </Text>
-      <VolumeMeter getLevel={getLevel} isPlaying={isPlaying} />
       <div className={"volume-scale-row"}>
         <div className={"volume-scale"} aria-hidden={"true"}>
           {DB_TICKS.map((tick) => (
@@ -69,17 +68,20 @@ export function VolumeControl({volume, onChange, getLevel, isPlaying}: VolumeCon
             </span>
           ))}
         </div>
-        <input
-          id={"volume-slider"}
-          className={"volume-slider"}
-          type={"range"}
-          min={0}
-          max={MAX_VOLUME_LEVEL}
-          step={1}
-          value={volume}
-          onChange={(event) => onChange(Number(event.target.value))}
-          aria-valuetext={`Level ${volume} of ${MAX_VOLUME_LEVEL} (${zoneLabel(volume)})`}
-        />
+        <div className={"volume-slider-wrap"}>
+          <input
+            id={"volume-slider"}
+            className={"volume-slider"}
+            type={"range"}
+            min={0}
+            max={MAX_VOLUME_LEVEL}
+            step={1}
+            value={volume}
+            onChange={(event) => onChange(Number(event.target.value))}
+            aria-valuetext={`Level ${volume} of ${MAX_VOLUME_LEVEL} (${zoneLabel(volume)})`}
+          />
+          <VolumeMeter getLevel={getLevel} />
+        </div>
       </div>
       <Text size={"sm"} fw={700}>
         {zoneLabel(volume)}

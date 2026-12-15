@@ -111,6 +111,11 @@ export class AudioEngine {
     return this.level
   }
 
+  /** True while the active element is routed through the analyser. */
+  hasMetering(): boolean {
+    return this.activeAudio !== null && this.sources.has(this.activeAudio)
+  }
+
   /** Fades the current track out without releasing it to the other engine. */
   fadeOut(): void {
     const audio = this.activeAudio

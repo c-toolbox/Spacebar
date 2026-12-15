@@ -208,6 +208,15 @@ body {
     width: min(60vw, 320px);
     height: var(--volume-track-size);
   }
+
+  .volume-meter-fill {
+    bottom: auto;
+    top: 0;
+    left: 0;
+    right: auto;
+    height: 100%;
+    width: calc(var(--vu-level, 0) * 1%);
+  }
 }
 
 /* Queue item jump button hover state. */
@@ -217,26 +226,27 @@ body {
   outline: none;
 }
 
-/* Single-bar output meter: the cover hides the gradient from the right. In
-   pulse mode (no metering, e.g. YouTube) it animates while playing. */
-.vu-meter--playing[data-mode='pulse'] .vu-cover {
-  animation: vu-pulse 1.1s ease-in-out infinite;
+/* Live output meter: a darkened overlay on the volume slider track. The
+   fill snaps up with the signal and fades down slowly (see VolumeMeter);
+   it is hidden entirely when metering is unavailable. */
+.volume-slider-wrap {
+  position: relative;
 }
 
-@keyframes vu-pulse {
-  0%,
-  100% {
-    width: 88%;
-  }
-  50% {
-    width: 55%;
-  }
+.volume-meter {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .vu-meter--playing[data-mode='pulse'] .vu-cover {
-    animation-duration: 3s;
-  }
+.volume-meter-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--vu-level, 0) * 1%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
 }
 
 /* Bottom player bar (Spotify-style): info | transport + seek | status. */

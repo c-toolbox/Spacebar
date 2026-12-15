@@ -15,17 +15,21 @@ files, YouTube videos and direct audio URLs, with crossfading between tracks
 - **YouTube playlist** — videos listed in `src/music/youtube.txt`, played
   through the YouTube IFrame API (loaded lazily on first play). YouTube
   tracks show the video's thumbnail as artwork (tiles, queue and player bar).
-- **Temporary tracks** — paste a YouTube URL or a direct audio file URL into
+- **Adding tracks** — paste a YouTube URL or a direct audio file URL into
   the input in the header to add it to the **currently selected playlist**
-  (unsaved, in memory only) and play it immediately. Direct audio URLs get
-  their real name from the file's embedded metadata (ID3v2 / OGG / FLAC)
-  when available, otherwise the file name is used. The same URL/video can't
-  be added to the same playlist twice.
-- **Temporary playlists** — the `+` button next to the tabs creates a new
-  (unsaved) playlist; the pencil icon on its tab renames it.
-- **Queue** — use the `+` button on a tile to add tracks to the queue, then
-  reorder, remove or jump to entries in the always-visible "Up next" panel.
-  Playing a track does not fill the queue automatically.
+  and play it immediately. Direct audio URLs get their real name from the
+  file's embedded metadata (ID3v2 / OGG / FLAC) when available, otherwise
+  the file name is used. The same URL/video can't be added to the same
+  playlist twice. Tracks added to a **custom** playlist are saved on the
+  server; additions to built-in playlists are in-memory only.
+- **Custom playlists** — the `+` button next to the tabs (admin password
+  only) creates a playlist **on the server**; the pencil icon on its tab
+  renames it and the trash icon deletes it (two-step confirm). The playlist
+  list scrolls horizontally when the window is too narrow.
+- **Queue** — use the `+` button on a tile (or **shift-click** anywhere on
+  the tile) to add tracks to the queue, then reorder, remove or jump to
+  entries in the always-visible "Up next" panel. Playing a track does not
+  fill the queue automatically.
 - **Transport controls** — Spotify-style bottom bar with previous,
   play/pause (faded), next, stop and a **loop toggle**, plus a full-width
   seek slider with chapter markers.
@@ -34,16 +38,18 @@ files, YouTube videos and direct audio URLs, with crossfading between tracks
   queue instead.
 - **Crossfading player** — the incoming track fades in while the outgoing one
   fades out, across both playback engines. Crossfade, fade-in and fade-out
-  durations are configurable in the settings (persisted to localStorage).
+  durations are configurable in the settings (persisted as a JSON file on
+  the backend; overridable per session via URL parameters).
 - **Peak normalizer** — optional Web Audio gain that keeps local audio at a
   steady perceived loudness (local tracks only; YouTube audio can't be
   tapped).
 - **Volume control** — vertical 0–10 slider with the original site's
-  N / L / M / H color zones, a dB reference scale, and a single-bar live
-  output meter on a −60…0 dB scale (green → yellow → red; a gentle pulse
-  for YouTube where metering is impossible).
-- **Password gate** — set `VITE_PASSWORD` in `.env` to require a password
-  before the player opens (empty value disables the gate).
+  N / L / M / H color zones and a dB reference scale. The live output meter
+  is overlaid on the track as a darkened fill that snaps up with the signal
+  and fades down slowly; it is hidden entirely when metering is unavailable
+  (YouTube, cross-origin audio without Web Audio).
+- **Password gate** — set `VITE_PASSWORD` / `VITE_ADMIN_PASSWORD` in `.env`
+  to protect the page with a two-tier password (see below).
 - **Mantine dark theme** — the app is dark-only; components (Tabs, Button,
   TextInput, Modal, Switch, …) come from Mantine, and the page skeleton uses
   a CSS grid layout per the [Chrome Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance).
@@ -52,11 +58,16 @@ files, YouTube videos and direct audio URLs, with crossfading between tracks
 
 ```sh
 npm install
-npm run dev       # start the dev server
-npm run build     # type-check + production build
-npm run preview   # serve the production build
+npm run dev       # dev server (includes the settings/playlist API)
+npm run build     # type-check + production build (app + server)
+npm start         # production server: serves dist/ + the API on :4173
+npm run preview   # serve the production build (static, no API)
 npm run lint      # ESLint (with --fix)
 ```
+
+In development the Vite dev server mounts the API under `/api` (same code as
+the production server). In production, `npm start` serves the built app and
+the API on one port (`PORT` env, default 4173).
 
 ## Adding local music
 
@@ -120,26 +131,27 @@ including `?t=` / `?start=` start times (plain seconds, `m:ss` or `h:mm:ss`).
 Titles are fetched at runtime via noembed's oEmbed endpoint and fall back to
 `YouTube <id>` when offline.
 
-## Temporary tracks
+## Adding tracks (YouTube / audio URLs)
 
 The input in the header accepts:
 
 - a YouTube URL (any supported shape), or
 - a direct audio file URL (e.g. `https://example.com/song.mp3`).
 
-Both are added to the **currently selected playlist** (built-in or
-temporary) and played immediately. The addition is in-memory only — the
-music folder and `.metafile` are never modified.
+Both are added to the **currently selected playlist** (built-in or custom)
+and played immediately. The addition to a **custom** playlist is persisted
+on the server (survives reloads); additions to built-in playlists are
+in-memory only — the music folder and `.metafile` are never modified.
 
 The app fetches the audio file and reads the embedded title (ID3v2 `TIT2`
 for MP3, `VORBIS_COMMENT` for OGG/FLAC) when the server allows CORS;
 otherwise the file name is used. Adding the same URL or video to the same
-playlist again is rejected. Temporary tracks and playlists live only for
-the current page session.
+playlist again is rejected.
 
 ## Player settings
 
-The gear icon in the header opens the settings (stored in localStorage):
+The gear icon in the header opens the settings (persisted as
+`data/settings.json` on the backend, shared by everyone using that server):
 
 - **Crossfade between tracks** — overlap duration when switching tracks.
 - **Fade in** — duration when a track starts from silence.
@@ -149,21 +161,89 @@ The gear icon in the header opens the settings (stored in localStorage):
 Looping is toggled directly in the player bar (repeat button, highlighted
 when on).
 
-## Password gate
+## URL parameters (venue setups)
 
-Set `VITE_PASSWORD` in `.env` (plain text) to protect the page:
+The URL can pre-load a playlist and specific settings, so each venue (dome,
+VR arena, …) gets its own setup via a bookmark:
+
+```
+https://your-server/?playlist=Techno&crossfade=2&fadeIn=1&fadeOut=1&loop=off&normalize=on
+```
+
+| Parameter    | Meaning                                                        |
+| ------------ | -------------------------------------------------------------- |
+| `playlist`   | Select the playlist by id (e.g. `local:openspace`) or name     |
+| `crossfade`  | Crossfade duration in seconds (0–30)                           |
+| `fadeIn`     | Fade-in duration in seconds (0–30)                             |
+| `fadeOut`    | Fade-out duration in seconds (0–30)                            |
+| `loop`       | `on` / `off`                                                   |
+| `normalize`  | `on` / `off`                                                   |
+
+The settings parameters override the values stored on the server for the
+current session; changes made in the settings dialog are saved back to the
+server.
+
+## Passwords
+
+Set the passwords in `.env` (plain text):
 
 ```
 VITE_PASSWORD=openspace
+VITE_ADMIN_PASSWORD=
+PASSWORD=openspace
+ADMIN_PASSWORD=
 ```
 
-An empty or missing value disables the gate. The unlock is kept in
-sessionStorage for the browser session. Note that this is a client-side
-gate — it stops casual access, not a determined one.
+- **Normal password** (`VITE_PASSWORD` + `PASSWORD`) — unlocks playback,
+  queue, settings and adding YouTube/audio URLs.
+- **Admin password** (`VITE_ADMIN_PASSWORD` + `ADMIN_PASSWORD`) — everything
+  above plus creating, renaming and deleting playlists.
+
+Each pair must match: the `VITE_` value is what the browser checks at the
+gate (it is bundled into the app, so it stops casual access, not a
+determined one), while the server-side value is what the API validates on
+every mutating request. Leave both values of a tier empty to disable it;
+with no passwords at all the gate is skipped entirely (full access). The
+unlock (role + password) is kept in sessionStorage for the browser session.
+
+## Backend
+
+The settings and custom playlists live as JSON files next to the server
+(git-ignored, created on first write):
+
+```
+data/
+├── settings.json    # player settings
+└── playlists.json   # custom playlists + their tracks
+```
+
+The API (same handler in dev and production) is minimal:
+
+| Endpoint                          | Auth        | Purpose                    |
+| --------------------------------- | ----------- | -------------------------- |
+| `GET /api/settings`               | —           | read settings              |
+| `PUT /api/settings`               | any role    | save settings              |
+| `GET /api/playlists`              | —           | list custom playlists      |
+| `POST /api/playlists`             | admin       | create a playlist          |
+| `PUT /api/playlists/:id`          | admin       | rename a playlist          |
+| `DELETE /api/playlists/:id`       | admin       | delete a playlist          |
+| `POST /api/playlists/:id/tracks`  | any role    | add a track                |
+| `DELETE /api/playlists/:id/tracks/:trackId` | any role | remove a track    |
+
+Mutating requests send the unlocked password as `Authorization: Bearer
+<pw>`; the server maps it to a role (`ADMIN_PASSWORD` → admin, `PASSWORD` →
+user) and rejects anything else. The production server (`server/index.ts`)
+is dependency-free Node: it serves `dist/` with SPA fallback and the API on
+one port. If the API is unreachable (e.g. static hosting via
+`npm run preview`), the app still works — settings and custom playlists
+just don't persist.
 
 ## Architecture
 
 ```
+server/
+├── api.ts                     # JSON-file API (settings + playlists, auth)
+└── index.ts                   # production server: dist/ + /api on one port
 src/
 ├── App.tsx                  # layout, tabs, queue, add-track form, gate
 ├── theme.ts                 # Mantine theme (dark, blue primary)
@@ -172,16 +252,17 @@ src/
 ├── components/
 │   ├── TrackTile.tsx        # square track button with title, progress + queue button
 │   ├── TrackGrid.tsx        # responsive grid of tiles (min 250px)
-│   ├── VolumeControl.tsx    # vertical 0–10 slider with dB scale + output meter
-│   ├── VolumeMeter.tsx      # single-bar live output meter (−60…0 dB, rAF-driven)
+│   ├── VolumeControl.tsx    # vertical 0–10 slider with dB scale + meter overlay
+│   ├── VolumeMeter.tsx      # live output meter (dark overlay, rAF-driven)
 │   ├── PlayerBar.tsx        # bottom bar: transport (incl. loop) + seek + chapters
 │   ├── QueuePanel.tsx       # always-visible "Up next" list (jump / reorder / remove)
 │   ├── SettingsModal.tsx    # fades, normalizer
-│   └── PasswordGate.tsx     # VITE_PASSWORD gate
+│   └── PasswordGate.tsx     # two-tier password gate (user / admin)
 ├── lib/
 │   ├── types.ts             # Track / Playlist / Chapter types
-│   ├── music.ts             # playlist store: local + .metafile + YouTube + temp
-│   ├── settings.ts          # player settings (localStorage)
+│   ├── music.ts             # playlist store: local + .metafile + YouTube + custom
+│   ├── api.ts               # backend API client + stored role/credential
+│   ├── settings.ts          # player settings (server JSON + URL overrides)
 │   ├── audioMeta.ts         # embedded title extraction (ID3v2/OGG/FLAC)
 │   ├── youtube.ts           # URL parsing, chapter parsing, list loading
 │   └── format.ts            # time + name formatting
@@ -193,6 +274,9 @@ src/
     ├── openspace/           # the OpenSpace soundtrack (22 tracks + art)
     ├── openspace/.metafile  # playlist structure (name / order / chapters)
     └── youtube.txt          # YouTube playlist
+data/                        # created at runtime, git-ignored
+├── settings.json            # player settings
+└── playlists.json           # custom playlists + their tracks
 ```
 
 Both engines are framework-agnostic classes created inside React effects

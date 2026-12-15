@@ -18,8 +18,9 @@ interface TrackTileProps {
 /**
  * A square track button with the title always visible on a gradient
  * overlay. Inactive tiles are dimmed (like the original site); the active
- * tile shows a progress bar along its bottom edge. A small "+" button
- * (revealed on hover/focus) adds the track to the queue.
+ * tile shows a progress bar along its bottom edge. A "+" button in the top
+ * corner adds the track to the queue; shift-clicking anywhere on the tile
+ * does the same.
  */
 export function TrackTile({
   track,
@@ -40,7 +41,14 @@ export function TrackTile({
         component={"button"}
         type={"button"}
         ref={tileRef}
-        onClick={() => onSelect(track)}
+        onClick={(event) => {
+          // Shift-click anywhere on the tile queues the track.
+          if (event.shiftKey && onQueue !== undefined) {
+            onQueue(track)
+            return
+          }
+          onSelect(track)
+        }}
         aria-pressed={isActive}
         aria-label={track.title}
         style={{
@@ -126,22 +134,18 @@ export function TrackTile({
         )}
       </Box>
       {onQueue !== undefined && (
-        <Tooltip label={"Add to queue"} position={"bottom-end"}>
+        <Tooltip label={"Add to queue (shift-click works too)"} position={"bottom-end"}>
           <ActionIcon
             variant={"default"}
-            size={"sm"}
-            onClick={() => onQueue(track)}
-            aria-label={`Add ${track.title} to queue`}
-            style={{
-              position: 'absolute',
-              top: 8,
-              right: 8,
-              zIndex: 1,
-              opacity: hovered ? 1 : 0,
-              transition: 'opacity 0.15s ease'
+            size={"md"}
+            onClick={(event) => {
+              event.stopPropagation()
+              onQueue(track)
             }}
+            aria-label={`Add ${track.title} to queue`}
+            style={{position: 'absolute', top: 8, right: 8, zIndex: 1}}
           >
-            <AddIcon size={14} />
+            <AddIcon size={18} />
           </ActionIcon>
         </Tooltip>
       )}
