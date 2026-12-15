@@ -9,13 +9,14 @@ interface TrackBase {
   id: string
   title: string
   playlist: string
+  /** Artwork (local image or YouTube thumbnail), when available. */
+  artUrl?: string
 }
 
 /** An audio file discovered under `src/music/<playlist>/`. */
 export interface LocalTrack extends TrackBase {
   kind: 'local'
   url: string
-  artUrl?: string
   /** Sub-chapters from the playlist's `.metafile`, if any. */
   chapters?: Chapter[]
 }

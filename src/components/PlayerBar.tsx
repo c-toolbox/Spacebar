@@ -82,7 +82,7 @@ export function PlayerBar({
             color: 'var(--mantine-color-dark-2)'
           }}
         >
-          {track?.kind === 'local' && track.artUrl !== undefined ? (
+          {track !== null && track.artUrl !== undefined ? (
             <Image src={track.artUrl} alt={""} fit={"cover"} w={"100%"} h={"100%"} />
           ) : (
             <MusicIcon size={20} />

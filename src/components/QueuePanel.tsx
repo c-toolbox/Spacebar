@@ -83,7 +83,7 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
                       color: 'var(--mantine-color-dark-2)'
                     }}
                   >
-                    {track.kind === 'local' && track.artUrl !== undefined ? (
+                    {track.artUrl !== undefined ? (
                       <Image src={track.artUrl} alt={""} fit={"cover"} w={32} h={32} />
                     ) : (
                       <MusicIcon size={14} />

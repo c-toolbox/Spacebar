@@ -4,6 +4,13 @@ import type { Chapter, YouTubeTrack } from './types'
 
 export const YOUTUBE_PLAYLIST_NAME = 'YouTube'
 
+/**
+ * YouTube's standard thumbnail for a video (480×360, always available).
+ */
+export function youtubeThumbnailUrl(videoId: string): string {
+  return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+}
+
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/
 const CHAPTER_LINE = /^\s*(?:(\d{1,3}):)?(\d{1,2}):(\d{2})\s+(.{1,120})$/
 
@@ -151,6 +158,7 @@ export function loadYouTubeTracks(): YouTubeTrack[] {
       id: `youtube:${parsed.videoId}`,
       kind: 'youtube',
       videoId: parsed.videoId,
+      artUrl: youtubeThumbnailUrl(parsed.videoId),
       startSeconds: parsed.startSeconds,
       title: `YouTube ${parsed.videoId}`,
       playlist: YOUTUBE_PLAYLIST_NAME,

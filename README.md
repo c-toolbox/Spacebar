@@ -13,7 +13,8 @@ files, YouTube videos and direct audio URLs, with crossfading between tracks
   `.metafile` that sets the display name, track order, per-track titles and
   **sub-chapters** (see below).
 - **YouTube playlist** — videos listed in `src/music/youtube.txt`, played
-  through the YouTube IFrame API (loaded lazily on first play).
+  through the YouTube IFrame API (loaded lazily on first play). YouTube
+  tracks show the video's thumbnail as artwork (tiles, queue and player bar).
 - **Temporary tracks** — paste a YouTube URL or a direct audio file URL into
   the input in the header to add it to the **currently selected playlist**
   (unsaved, in memory only) and play it immediately. Direct audio URLs get

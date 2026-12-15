@@ -7,7 +7,12 @@ import type {
   Track,
   YouTubeTrack
 } from './types'
-import { fetchYouTubeTitle, loadYouTubeTracks, YOUTUBE_PLAYLIST_NAME } from './youtube'
+import {
+  fetchYouTubeTitle,
+  loadYouTubeTracks,
+  YOUTUBE_PLAYLIST_NAME,
+  youtubeThumbnailUrl
+} from './youtube'
 
 /**
  * Local music lives in `src/music/`. Each subfolder is one playlist; audio
@@ -298,6 +303,7 @@ export function addYouTubeTrack(
     id,
     kind: 'youtube',
     videoId,
+    artUrl: youtubeThumbnailUrl(videoId),
     startSeconds,
     title,
     playlist: playlist.name,

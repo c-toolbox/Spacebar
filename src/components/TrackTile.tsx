@@ -55,7 +55,7 @@ export function TrackTile({
           transition: 'opacity 0.25s ease, border-color 0.25s ease'
         }}
       >
-        {track.kind === 'local' && track.artUrl !== undefined ? (
+        {track.artUrl !== undefined ? (
           <Image src={track.artUrl} alt={""} fit={"cover"} w={"100%"} h={"100%"} loading={"lazy"} />
         ) : (
           <Box
