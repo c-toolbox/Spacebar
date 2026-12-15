@@ -166,6 +166,7 @@ gate — it stops casual access, not a determined one.
 src/
 ├── App.tsx                  # layout, tabs, queue, add-track form, gate
 ├── theme.ts                 # Mantine theme (dark, blue primary)
+├── icons.ts                 # central icon registry (react-icons re-exports)
 ├── index.css                # page skeleton (CSS grid) + custom control styles
 ├── components/
 │   ├── TrackTile.tsx        # square track button with title, progress + queue button

@@ -9,13 +9,8 @@ import {
   Text,
   Tooltip
 } from '@mantine/core'
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconMusic,
-  IconX
-} from '@tabler/icons-react'
 
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon, MusicIcon } from '../icons'
 import type { Track } from '../lib/types'
 
 interface QueuePanelProps {
@@ -91,7 +86,7 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
                     {track.kind === 'local' && track.artUrl !== undefined ? (
                       <Image src={track.artUrl} alt={""} fit={"cover"} w={32} h={32} />
                     ) : (
-                      <IconMusic size={14} />
+                      <MusicIcon size={14} />
                     )}
                   </Box>
                   <Text size={"sm"} truncate>
@@ -107,7 +102,7 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
                       disabled={index === 0}
                       aria-label={"Move up"}
                     >
-                      <IconArrowUp size={14} />
+                      <ArrowUpIcon size={14} />
                     </ActionIcon>
                   </Tooltip>
                   <Tooltip label={"Move down"}>
@@ -118,7 +113,7 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
                       disabled={index === items.length - 1}
                       aria-label={"Move down"}
                     >
-                      <IconArrowDown size={14} />
+                      <ArrowDownIcon size={14} />
                     </ActionIcon>
                   </Tooltip>
                   <Tooltip label={"Remove"}>
@@ -129,7 +124,7 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
                       onClick={() => onRemove(track.id)}
                       aria-label={`Remove ${track.title} from queue`}
                     >
-                      <IconX size={14} />
+                      <CloseIcon size={14} />
                     </ActionIcon>
                   </Tooltip>
                 </Group>

@@ -8,16 +8,16 @@ import {
   Text,
   Tooltip
 } from '@mantine/core'
-import {
-  IconMusic,
-  IconPlayerPause,
-  IconPlayerPlay,
-  IconPlayerSkipBack,
-  IconPlayerSkipForward,
-  IconPlayerStop,
-  IconRepeat
-} from '@tabler/icons-react'
 
+import {
+  MusicIcon,
+  NextIcon,
+  PauseIcon,
+  PlayIcon,
+  PrevIcon,
+  RepeatIcon,
+  StopIcon
+} from '../icons'
 import { formatTime } from '../lib/format'
 import type { Chapter, Track } from '../lib/types'
 
@@ -85,7 +85,7 @@ export function PlayerBar({
           {track?.kind === 'local' && track.artUrl !== undefined ? (
             <Image src={track.artUrl} alt={""} fit={"cover"} w={"100%"} h={"100%"} />
           ) : (
-            <IconMusic size={20} />
+            <MusicIcon size={20} />
           )}
         </Box>
         <Box style={{minWidth: 0}}>
@@ -104,7 +104,7 @@ export function PlayerBar({
         <Group gap={"sm"} justify={"center"} wrap={"nowrap"}>
           <Tooltip label={"Previous"}>
             <ActionIcon variant={"subtle"} size={"lg"} onClick={onPrev} aria-label={"Previous track"}>
-              <IconPlayerSkipBack size={18} />
+              <PrevIcon size={18} />
             </ActionIcon>
           </Tooltip>
           <Tooltip label={isPlaying ? 'Pause' : 'Play'}>
@@ -115,17 +115,17 @@ export function PlayerBar({
               onClick={onPlayPause}
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
-              {isPlaying ? <IconPlayerPause size={20} /> : <IconPlayerPlay size={20} />}
+              {isPlaying ? <PauseIcon size={20} /> : <PlayIcon size={20} />}
             </ActionIcon>
           </Tooltip>
           <Tooltip label={"Next"}>
             <ActionIcon variant={"subtle"} size={"lg"} onClick={onNext} aria-label={"Next track"}>
-              <IconPlayerSkipForward size={18} />
+              <NextIcon size={18} />
             </ActionIcon>
           </Tooltip>
           <Tooltip label={"Stop"}>
             <ActionIcon variant={"subtle"} size={"md"} onClick={onStop} aria-label={"Stop"}>
-              <IconPlayerStop size={14} />
+              <StopIcon size={14} />
             </ActionIcon>
           </Tooltip>
           <Tooltip label={loop ? 'Loop: on' : 'Loop: off'}>
@@ -137,7 +137,7 @@ export function PlayerBar({
               aria-pressed={loop}
               aria-label={"Loop track"}
             >
-              <IconRepeat size={15} />
+              <RepeatIcon size={15} />
             </ActionIcon>
           </Tooltip>
         </Group>

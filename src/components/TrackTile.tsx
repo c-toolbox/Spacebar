@@ -1,7 +1,7 @@
 import { ActionIcon, Box, Image, Loader, Progress, Text, Tooltip } from '@mantine/core'
 import { useHover } from '@mantine/hooks'
-import { IconMusic, IconPlus } from '@tabler/icons-react'
 
+import { AddIcon, MusicIcon } from '../icons'
 import type { Track } from '../lib/types'
 
 interface TrackTileProps {
@@ -66,7 +66,7 @@ export function TrackTile({
             c={"dark.2"}
             style={{placeItems: 'center'}}
           >
-            <IconMusic size={48} />
+            <MusicIcon size={48} />
           </Box>
         )}
         <Box
@@ -129,7 +129,7 @@ export function TrackTile({
               transition: 'opacity 0.15s ease'
             }}
           >
-            <IconPlus size={14} />
+            <AddIcon size={14} />
           </ActionIcon>
         </Tooltip>
       )}

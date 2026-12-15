@@ -9,7 +9,8 @@ import {
   Text,
   Title,
 } from '@mantine/core'
-import { IconLock } from '@tabler/icons-react'
+
+import { LockIcon } from '../icons'
 
 interface PasswordGateProps {
   password: string
@@ -39,7 +40,7 @@ export function PasswordGate({ password, onSuccess }: PasswordGateProps) {
     <Center h={"100dvh"} p={"md"}>
       <Paper shadow={"md"} radius={"md"} withBorder p={"xl"} style={{width: 'min(24rem, 100%)'}}>
         <Group justify={"center"}>
-          <IconLock size={40} stroke={1.5} />
+          <LockIcon size={40} />
         </Group>
         <Title order={3} ta={"center"}>
           OpenSpace Sound Control
