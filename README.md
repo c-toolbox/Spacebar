@@ -39,14 +39,14 @@ npm run dev            # dev server (app + API) at http://localhost:5173
 
 ### Scripts
 
-| Command           | Description                                                                      |
-| ----------------- | -------------------------------------------------------------------------------- |
-| `npm run dev`     | Vite dev server with the API mounted at `/api`                                   |
-| `npm run build`   | Type-check, build the app (`dist/`) and the server (`dist-server/`)              |
-| `npm start`       | Production server: serves `dist/` + the API on one port (`PORT`, default `4173`) |
-| `npm run preview` | Serve the production build statically (no API)                                   |
-| `npm run lint`    | ESLint                                                                           |
-| `npm run format`  | Prettier                                                                         |
+| Command            | Description                                                                      |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `npm run dev`      | Vite dev server with the API mounted at `/api`                                   |
+| `npm run build`    | Type-check, build the app (`dist/`) and the server (`dist-server/`)              |
+| `npm start`        | Production server: serves `dist/` + the API on one port (`PORT`, default `4173`) |
+| `npm run preview`  | Serve the production build statically (no API)                                   |
+| `npm run lint`     | Prettier check + ESLint                                                          |
+| `npm run lint-fix` | Prettier + ESLint with fixes                                                     |
 
 In development the API is served by the Vite dev server; in production
 `npm start` serves the built app and the API on one port.
