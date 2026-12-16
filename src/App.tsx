@@ -426,9 +426,29 @@ function MusicApp({role}: {role: Role}) {
           >
             <Tabs.List>
               {playlists.map((playlist) => (
-                <Tabs.Tab key={playlist.id} value={playlist.id}>
-                  <Group gap={4} wrap={"nowrap"}>
-                    <Text size={"sm"} fw={500} truncate>
+                // The tab renders as a span (not a button) because the
+                // rename/delete controls inside it are buttons, and HTML
+                // forbids a <button> nested in a <button>. Enter/Space
+                // activation, which a native button would provide for free,
+                // is handled in onKeyDown below.
+                <Tabs.Tab
+                  key={playlist.id}
+                  value={playlist.id}
+                  component={"span"}
+                  onKeyDown={(event) => {
+                    // Only react to keys pressed on the tab itself — keys
+                    // from the inner action buttons belong to those buttons.
+                    if (
+                      event.target === event.currentTarget &&
+                      (event.key === 'Enter' || event.key === ' ')
+                    ) {
+                      event.preventDefault()
+                      setUserSelectedId(playlist.id)
+                    }
+                  }}
+                >
+                  <Group component={"span"} gap={4} wrap={"nowrap"}>
+                    <Text component={"span"} size={"sm"} fw={500} truncate>
                       {playlist.name}
                     </Text>
                     {!playlist.builtIn && isAdmin && (
