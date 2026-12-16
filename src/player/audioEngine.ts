@@ -178,14 +178,26 @@ export class AudioEngine {
     )
   }
 
-  /** Restarts the current track from the beginning (used for looping). */
+  /** Restarts the current track from the beginning (looping, replay via queue). */
   restart(): void {
     const audio = this.activeAudio
     if (audio === null) {
       return
     }
     audio.currentTime = 0
-    void audio.play().catch(() => undefined)
+    void audio.play().then(
+      () => {
+        // The track may have been paused; the UI must reflect the new state.
+        this.setState((s) => ({ ...s, isPlaying: true, isLoading: false, error: null }))
+      },
+      () => {
+        this.setState((s) => ({
+          ...s,
+          isPlaying: false,
+          error: `Could not play “${this.currentTrack?.title ?? 'track'}”`
+        }))
+      }
+    )
     this.setState((s) => ({ ...s, currentTime: 0 }))
     this.startMeterLoop()
   }

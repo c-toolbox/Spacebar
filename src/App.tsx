@@ -135,15 +135,29 @@ function MusicApp({role}: {role: Role}) {
   const progress =
     playerState.duration > 0 ? playerState.currentTime / playerState.duration : 0
 
-  const playTrack = (track: Track) => {
+  /**
+   * Starts a track on the engine that owns its kind. The engines ignore a
+   * play() for their current track, so with `restartIfSame` a request for
+   * the already-current track (e.g. the queue bringing it back around)
+   * restarts it from the beginning instead.
+   */
+  const playTrack = (track: Track, restartIfSame = false) => {
     // The engine that isn't starting the track stands down immediately so it
     // stops reporting player state (prevents the timeline flicker on switch).
     if (track.kind === 'youtube') {
       audioEngineRef.current?.standDown()
-      ytEngineRef.current?.play(track)
+      if (restartIfSame && playerState.current?.id === track.id) {
+        ytEngineRef.current?.restart()
+      } else {
+        ytEngineRef.current?.play(track)
+      }
     } else {
       ytEngineRef.current?.standDown()
-      audioEngineRef.current?.play(track)
+      if (restartIfSame && playerState.current?.id === track.id) {
+        audioEngineRef.current?.restart()
+      } else {
+        audioEngineRef.current?.play(track)
+      }
     }
   }
 
@@ -188,7 +202,7 @@ function MusicApp({role}: {role: Role}) {
       historyRef.current = [...historyRef.current, current]
     }
     setQueue((prev) => prev.filter((t) => t.id !== track.id))
-    playTrack(track)
+    playTrack(track, true)
   }
 
   const handleNext = () => {
@@ -201,7 +215,7 @@ function MusicApp({role}: {role: Role}) {
       historyRef.current = [...historyRef.current, current]
     }
     setQueue((prev) => prev.slice(1))
-    playTrack(head)
+    playTrack(head, true)
   }
 
   const handlePrev = () => {
@@ -222,7 +236,7 @@ function MusicApp({role}: {role: Role}) {
     if (current !== null) {
       setQueue((prev) => [current, ...prev])
     }
-    playTrack(previous)
+    playTrack(previous, true)
   }
 
   const handlePlayPause = () => {
