@@ -8,58 +8,62 @@ import {
   Stack,
   Text,
   Tooltip
-} from '@mantine/core'
+} from '@mantine/core';
 
-import { ArrowDownIcon, ArrowUpIcon, CloseIcon, MusicIcon } from '../icons'
-import type { Track } from '../lib/types'
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon, MusicIcon } from '../icons';
+import type { Track } from '../lib/types';
 
 interface QueuePanelProps {
-  items: Track[]
-  onJump: (track: Track) => void
-  onRemove: (id: string) => void
-  onMove: (index: number, direction: -1 | 1) => void
+  items: Track[];
+  onJump: (track: Track) => void;
+  onRemove: (id: string) => void;
+  onMove: (index: number, direction: -1 | 1) => void;
 }
 
 /**
  * The "up next" queue, always visible. Click an item to jump to it, reorder
  * with the arrows, or remove it.
  */
-export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
+export function QueuePanel({ items, onJump, onRemove, onMove }: QueuePanelProps) {
   return (
-    <Paper shadow={"xs"} radius={"md"} withBorder p={"sm"}>
-      <Group justify={"space-between"} mb={"xs"}>
-        <Text fw={600} size={"sm"}>
+    <Paper shadow={'xs'} radius={'md'} withBorder p={'sm'}>
+      <Group justify={'space-between'} mb={'xs'}>
+        <Text fw={600} size={'sm'}>
           Up next
         </Text>
-        <Text size={"xs"} c={"dimmed"}>
+        <Text size={'xs'} c={'dimmed'}>
           {items.length === 1 ? '1 track' : `${items.length} tracks`}
         </Text>
       </Group>
       {items.length === 0 ? (
-        <Text size={"sm"} c={"dimmed"}>
+        <Text size={'sm'} c={'dimmed'}>
           The queue is empty — play a track or use the + button on a tile to add tracks.
         </Text>
       ) : (
-        <ScrollArea type={"scroll"} mah={320} offsetScrollbars>
+        <ScrollArea type={'scroll'} mah={320} offsetScrollbars>
           <Stack gap={2}>
             {items.map((track, index) => (
-              <Group key={track.id} gap={"xs"} align={"center"} wrap={"nowrap"}>
+              <Group key={track.id} gap={'xs'} align={'center'} wrap={'nowrap'}>
                 <Text
-                  size={"xs"}
-                  c={"dimmed"}
-                  style={{inlineSize: 18, textAlign: 'end', fontVariantNumeric: 'tabular-nums'}}
+                  size={'xs'}
+                  c={'dimmed'}
+                  style={{
+                    inlineSize: 18,
+                    textAlign: 'end',
+                    fontVariantNumeric: 'tabular-nums'
+                  }}
                 >
                   {index + 1}
                 </Text>
                 <Box
-                  component={"button"}
-                  type={"button"}
-                  className={"queue-jump"}
+                  component={'button'}
+                  type={'button'}
+                  className={'queue-jump'}
                   flex={1}
                   miw={0}
-                  p={"xs"}
-                  pr={"sm"}
-                  bdrs={"md"}
+                  p={'xs'}
+                  pr={'sm'}
+                  bdrs={'md'}
                   onClick={() => onJump(track)}
                   style={{
                     display: 'flex',
@@ -70,7 +74,7 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
                   }}
                 >
                   <Box
-                    component={"span"}
+                    component={'span'}
                     style={{
                       display: 'grid',
                       placeItems: 'center',
@@ -84,43 +88,43 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
                     }}
                   >
                     {track.artUrl !== undefined ? (
-                      <Image src={track.artUrl} alt={""} fit={"cover"} w={32} h={32} />
+                      <Image src={track.artUrl} alt={''} fit={'cover'} w={32} h={32} />
                     ) : (
                       <MusicIcon size={14} />
                     )}
                   </Box>
-                  <Text size={"sm"} truncate>
+                  <Text size={'sm'} truncate>
                     {track.title}
                   </Text>
                 </Box>
-                <Group gap={2} wrap={"nowrap"}>
-                  <Tooltip label={"Move up"}>
+                <Group gap={2} wrap={'nowrap'}>
+                  <Tooltip label={'Move up'}>
                     <ActionIcon
-                      variant={"subtle"}
-                      size={"sm"}
+                      variant={'subtle'}
+                      size={'sm'}
                       onClick={() => onMove(index, -1)}
                       disabled={index === 0}
-                      aria-label={"Move up"}
+                      aria-label={'Move up'}
                     >
                       <ArrowUpIcon size={14} />
                     </ActionIcon>
                   </Tooltip>
-                  <Tooltip label={"Move down"}>
+                  <Tooltip label={'Move down'}>
                     <ActionIcon
-                      variant={"subtle"}
-                      size={"sm"}
+                      variant={'subtle'}
+                      size={'sm'}
                       onClick={() => onMove(index, 1)}
                       disabled={index === items.length - 1}
-                      aria-label={"Move down"}
+                      aria-label={'Move down'}
                     >
                       <ArrowDownIcon size={14} />
                     </ActionIcon>
                   </Tooltip>
-                  <Tooltip label={"Remove"}>
+                  <Tooltip label={'Remove'}>
                     <ActionIcon
-                      variant={"subtle"}
-                      color={"red"}
-                      size={"sm"}
+                      variant={'subtle'}
+                      color={'red'}
+                      size={'sm'}
                       onClick={() => onRemove(track.id)}
                       aria-label={`Remove ${track.title} from queue`}
                     >
@@ -134,5 +138,5 @@ export function QueuePanel({items, onJump, onRemove, onMove}: QueuePanelProps) {
         </ScrollArea>
       )}
     </Paper>
-  )
+  );
 }

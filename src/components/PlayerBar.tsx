@@ -7,7 +7,7 @@ import {
   Stack,
   Text,
   Tooltip
-} from '@mantine/core'
+} from '@mantine/core';
 
 import {
   MusicIcon,
@@ -17,24 +17,24 @@ import {
   PrevIcon,
   RepeatIcon,
   StopIcon
-} from '../icons'
-import { formatTime } from '../lib/format'
-import type { Chapter, Track } from '../lib/types'
+} from '../icons';
+import { formatTime } from '../lib/format';
+import type { Chapter, Track } from '../lib/types';
 
 interface PlayerBarProps {
-  track: Track | null
-  isPlaying: boolean
-  isLoading: boolean
-  error: string | null
-  currentTime: number
-  duration: number
-  loop: boolean
-  onToggleLoop: () => void
-  onPlayPause: () => void
-  onNext: () => void
-  onPrev: () => void
-  onStop: () => void
-  onSeek: (time: number) => void
+  track: Track | null;
+  isPlaying: boolean;
+  isLoading: boolean;
+  error: string | null;
+  currentTime: number;
+  duration: number;
+  loop: boolean;
+  onToggleLoop: () => void;
+  onPlayPause: () => void;
+  onNext: () => void;
+  onPrev: () => void;
+  onStop: () => void;
+  onSeek: (time: number) => void;
 }
 
 /**
@@ -61,15 +61,14 @@ export function PlayerBar({
   onSeek
 }: PlayerBarProps) {
   const chapters: Chapter[] =
-    track !== null && track.kind !== 'audio-url' ? (track.chapters ?? []) : []
-  const currentChapter =
-    chapters.find((c) => c.time <= currentTime + 0.5) ?? undefined
+    track !== null && track.kind !== 'audio-url' ? (track.chapters ?? []) : [];
+  const currentChapter = chapters.find((c) => c.time <= currentTime + 0.5) ?? undefined;
 
   return (
-    <Box component={"footer"} className={"playerbar"}>
-      <Group gap={"md"} align={"center"} wrap={"nowrap"} style={{minWidth: 0}}>
+    <Box component={'footer'} className={'playerbar'}>
+      <Group gap={'md'} align={'center'} wrap={'nowrap'} style={{ minWidth: 0 }}>
         <Box
-          component={"span"}
+          component={'span'}
           style={{
             display: 'grid',
             placeItems: 'center',
@@ -83,16 +82,16 @@ export function PlayerBar({
           }}
         >
           {track !== null && track.artUrl !== undefined ? (
-            <Image src={track.artUrl} alt={""} fit={"cover"} w={"100%"} h={"100%"} />
+            <Image src={track.artUrl} alt={''} fit={'cover'} w={'100%'} h={'100%'} />
           ) : (
             <MusicIcon size={20} />
           )}
         </Box>
-        <Box style={{minWidth: 0}}>
-          <Text fw={600} size={"sm"} truncate>
+        <Box style={{ minWidth: 0 }}>
+          <Text fw={600} size={'sm'} truncate>
             {track?.title ?? 'Nothing playing'}
           </Text>
-          <Text size={"xs"} c={"dimmed"} truncate>
+          <Text size={'xs'} c={'dimmed'} truncate>
             {currentChapter !== undefined
               ? `${currentChapter.title} · ${track?.playlist ?? ''}`
               : (track?.playlist ?? 'Select a track to start')}
@@ -100,31 +99,46 @@ export function PlayerBar({
         </Box>
       </Group>
 
-      <Stack gap={4} style={{minWidth: 0}}>
-        <Group gap={"sm"} justify={"center"} wrap={"nowrap"}>
-          <Tooltip label={"Previous"}>
-            <ActionIcon variant={"subtle"} size={"lg"} onClick={onPrev} aria-label={"Previous track"}>
+      <Stack gap={4} style={{ minWidth: 0 }}>
+        <Group gap={'sm'} justify={'center'} wrap={'nowrap'}>
+          <Tooltip label={'Previous'}>
+            <ActionIcon
+              variant={'subtle'}
+              size={'lg'}
+              onClick={onPrev}
+              aria-label={'Previous track'}
+            >
               <PrevIcon size={18} />
             </ActionIcon>
           </Tooltip>
           <Tooltip label={isPlaying ? 'Pause' : 'Play'}>
             <ActionIcon
-              variant={"filled"}
-              color={"blue"}
-              size={"lg"}
+              variant={'filled'}
+              color={'blue'}
+              size={'lg'}
               onClick={onPlayPause}
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <PauseIcon size={20} /> : <PlayIcon size={20} />}
             </ActionIcon>
           </Tooltip>
-          <Tooltip label={"Next"}>
-            <ActionIcon variant={"subtle"} size={"lg"} onClick={onNext} aria-label={"Next track"}>
+          <Tooltip label={'Next'}>
+            <ActionIcon
+              variant={'subtle'}
+              size={'lg'}
+              onClick={onNext}
+              aria-label={'Next track'}
+            >
               <NextIcon size={18} />
             </ActionIcon>
           </Tooltip>
-          <Tooltip label={"Stop"}>
-            <ActionIcon variant={"subtle"} size={"md"} onClick={onStop} aria-label={"Stop"}>
+          <Tooltip label={'Stop'}>
+            <ActionIcon
+              variant={'subtle'}
+              size={'md'}
+              onClick={onStop}
+              aria-label={'Stop'}
+            >
               <StopIcon size={14} />
             </ActionIcon>
           </Tooltip>
@@ -132,31 +146,39 @@ export function PlayerBar({
             <ActionIcon
               variant={loop ? 'light' : 'subtle'}
               color={loop ? 'blue' : 'gray'}
-              size={"md"}
+              size={'md'}
               onClick={onToggleLoop}
               aria-pressed={loop}
-              aria-label={"Loop track"}
+              aria-label={'Loop track'}
             >
               <RepeatIcon size={15} />
             </ActionIcon>
           </Tooltip>
         </Group>
 
-        <Group gap={"sm"} align={"center"} wrap={"nowrap"}>
+        <Group gap={'sm'} align={'center'} wrap={'nowrap'}>
           <Text
-            size={"xs"}
-            c={"dimmed"}
-            style={{minInlineSize: '3.2rem', textAlign: 'center', fontVariantNumeric: 'tabular-nums'}}
+            size={'xs'}
+            c={'dimmed'}
+            style={{
+              minInlineSize: '3.2rem',
+              textAlign: 'center',
+              fontVariantNumeric: 'tabular-nums'
+            }}
           >
             {formatTime(currentTime)}
           </Text>
-          <Box pos={"relative"} style={{flex: 1, minWidth: 0}}>
+          <Box pos={'relative'} style={{ flex: 1, minWidth: 0 }}>
             {duration > 0 &&
               chapters.map((chapter, i) => (
-                <Tooltip key={`${chapter.time}-${i}`} label={chapter.title} position={"top"}>
+                <Tooltip
+                  key={`${chapter.time}-${i}`}
+                  label={chapter.title}
+                  position={'top'}
+                >
                   <ActionIcon
-                    variant={"default"}
-                    size={"xs"}
+                    variant={'default'}
+                    size={'xs'}
                     onClick={() => onSeek(chapter.time)}
                     aria-label={`Jump to chapter: ${chapter.title}`}
                     style={{
@@ -182,31 +204,35 @@ export function PlayerBar({
               step={0.1}
               onChange={(value) => onSeek(value)}
               label={null}
-              aria-label={"Seek"}
+              aria-label={'Seek'}
               styles={{
-                track: {height: 6, borderRadius: 999},
-                thumb: {width: 14, height: 14}
+                track: { height: 6, borderRadius: 999 },
+                thumb: { width: 14, height: 14 }
               }}
             />
-            {isLoading && <Box className={"seek-loading"} aria-hidden />}
+            {isLoading && <Box className={'seek-loading'} aria-hidden />}
           </Box>
           <Text
-            size={"xs"}
-            c={"dimmed"}
-            style={{minInlineSize: '3.2rem', textAlign: 'center', fontVariantNumeric: 'tabular-nums'}}
+            size={'xs'}
+            c={'dimmed'}
+            style={{
+              minInlineSize: '3.2rem',
+              textAlign: 'center',
+              fontVariantNumeric: 'tabular-nums'
+            }}
           >
             {formatTime(duration)}
           </Text>
         </Group>
       </Stack>
 
-      <Box style={{display: 'flex', justifyContent: 'flex-end', minWidth: 0}}>
+      <Box style={{ display: 'flex', justifyContent: 'flex-end', minWidth: 0 }}>
         {error !== null && (
-          <Text size={"xs"} c={"red"} truncate>
+          <Text size={'xs'} c={'red'} truncate>
             {error}
           </Text>
         )}
       </Box>
     </Box>
-  )
+  );
 }

@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && vite build --ssr server/index.ts --outDir dist-server",
-    "lint": "eslint .",
-    "format": "prettier --write .",
+    "lint": "npx prettier . --check && eslint .",
+    "lint-fix": "npx prettier . --write && eslint . --fix",
     "preview": "vite preview",
     "start": "node dist-server/index.js"
   },

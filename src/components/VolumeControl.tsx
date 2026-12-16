@@ -1,28 +1,28 @@
-import {Box, Text} from '@mantine/core'
+import { Box, Text } from '@mantine/core';
 
-import {MAX_VOLUME_LEVEL} from '../player/audioEngine'
+import { MAX_VOLUME_LEVEL } from '../player/audioEngine';
 
-import {VolumeMeter} from './VolumeMeter'
+import { VolumeMeter } from './VolumeMeter';
 
 interface VolumeControlProps {
-  volume: number
-  onChange: (level: number) => void
+  volume: number;
+  onChange: (level: number) => void;
   /** Returns the current output level 0–1, or null when metering is unavailable. */
-  getLevel: () => number | null
+  getLevel: () => number | null;
 }
 
 /** N/L/M/H zone label, like the original site's level indicator. */
 function zoneLabel(level: number): string {
   if (level === 0) {
-    return 'N'
+    return 'N';
   }
   if (level <= 4) {
-    return 'L'
+    return 'L';
   }
   if (level <= 7) {
-    return 'M'
+    return 'M';
   }
-  return 'H'
+  return 'H';
 }
 
 /**
@@ -35,7 +35,7 @@ const DB_TICKS = [
   { level: 4, label: '-8 dB' },
   { level: 2, label: '-14 dB' },
   { level: 1, label: '-20 dB' }
-] as const
+] as const;
 
 /**
  * Volume column: a vertical 0–10 slider built on a native range input. The
@@ -44,35 +44,35 @@ const DB_TICKS = [
  * edge, and the live output meter is overlaid on the track as a darkened
  * fill (see VolumeMeter).
  */
-export function VolumeControl({volume, onChange, getLevel}: VolumeControlProps) {
+export function VolumeControl({ volume, onChange, getLevel }: VolumeControlProps) {
   return (
     <Box
-      component={"section"}
-      aria-label={"Volume control"}
-      w={"100%"}
-      display={"flex"}
-      style={{flexDirection: 'column', alignItems: 'center', gap: '0.5rem'}}
+      component={'section'}
+      aria-label={'Volume control'}
+      w={'100%'}
+      display={'flex'}
+      style={{ flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}
     >
-      <Text size={"xs"} fw={600} tt={"uppercase"} lts={"0.1em"} c={"dimmed"}>
+      <Text size={'xs'} fw={600} tt={'uppercase'} lts={'0.1em'} c={'dimmed'}>
         Volume
       </Text>
-      <div className={"volume-scale-row"}>
-        <div className={"volume-scale"} aria-hidden={"true"}>
+      <div className={'volume-scale-row'}>
+        <div className={'volume-scale'} aria-hidden={'true'}>
           {DB_TICKS.map((tick) => (
             <span
               key={tick.level}
-              className={"volume-tick"}
+              className={'volume-tick'}
               style={{ bottom: `${(tick.level / MAX_VOLUME_LEVEL) * 100}%` }}
             >
               {tick.label}
             </span>
           ))}
         </div>
-        <div className={"volume-slider-wrap"}>
+        <div className={'volume-slider-wrap'}>
           <input
-            id={"volume-slider"}
-            className={"volume-slider"}
-            type={"range"}
+            id={'volume-slider'}
+            className={'volume-slider'}
+            type={'range'}
             min={0}
             max={MAX_VOLUME_LEVEL}
             step={1}
@@ -83,9 +83,9 @@ export function VolumeControl({volume, onChange, getLevel}: VolumeControlProps) 
           <VolumeMeter getLevel={getLevel} />
         </div>
       </div>
-      <Text size={"sm"} fw={700}>
+      <Text size={'sm'} fw={700}>
         {zoneLabel(volume)}
       </Text>
     </Box>
-  )
+  );
 }

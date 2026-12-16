@@ -1,7 +1,7 @@
-import { type RefObject,useEffect, useRef } from 'react'
+import { type RefObject, useEffect, useRef } from 'react';
 
-import { AudioEngine, type StateUpdater } from './audioEngine'
-import { YouTubeEngine } from './youtubeEngine'
+import { AudioEngine, type StateUpdater } from './audioEngine';
+import { YouTubeEngine } from './youtubeEngine';
 
 /**
  * Creates an {@link AudioEngine} bound to the given state updater and
@@ -10,18 +10,18 @@ import { YouTubeEngine } from './youtubeEngine'
  * the standard "external store" pattern.
  */
 export function useAudioPlayer(setState: StateUpdater): RefObject<AudioEngine | null> {
-  const engineRef = useRef<AudioEngine | null>(null)
+  const engineRef = useRef<AudioEngine | null>(null);
 
   useEffect(() => {
-    const created = new AudioEngine(setState)
-    engineRef.current = created
+    const created = new AudioEngine(setState);
+    engineRef.current = created;
     return () => {
-      created.dispose()
-      engineRef.current = null
-    }
-  }, [setState])
+      created.dispose();
+      engineRef.current = null;
+    };
+  }, [setState]);
 
-  return engineRef
+  return engineRef;
 }
 
 /**
@@ -32,20 +32,20 @@ export function useYouTubePlayer(
   setState: StateUpdater,
   containerRef: RefObject<HTMLDivElement | null>
 ): RefObject<YouTubeEngine | null> {
-  const engineRef = useRef<YouTubeEngine | null>(null)
+  const engineRef = useRef<YouTubeEngine | null>(null);
 
   useEffect(() => {
-    const created = new YouTubeEngine(setState)
-    const container = containerRef.current
+    const created = new YouTubeEngine(setState);
+    const container = containerRef.current;
     if (container !== null) {
-      created.attach(container)
+      created.attach(container);
     }
-    engineRef.current = created
+    engineRef.current = created;
     return () => {
-      created.dispose()
-      engineRef.current = null
-    }
-  }, [setState, containerRef])
+      created.dispose();
+      engineRef.current = null;
+    };
+  }, [setState, containerRef]);
 
-  return engineRef
+  return engineRef;
 }

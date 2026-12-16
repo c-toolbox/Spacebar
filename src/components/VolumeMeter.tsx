@@ -1,8 +1,8 @@
-import {useEffect, useRef} from 'react'
+import { useEffect, useRef } from 'react';
 
 interface VolumeMeterProps {
   /** Returns the current output level 0–1, or null when metering is unavailable. */
-  getLevel: () => number | null
+  getLevel: () => number | null;
 }
 
 /**
@@ -12,40 +12,40 @@ interface VolumeMeterProps {
  * frame. When metering is unavailable (YouTube, cross-origin audio without
  * Web Audio) the overlay is hidden entirely.
  */
-export function VolumeMeter({getLevel}: VolumeMeterProps) {
-  const fillRef = useRef<HTMLDivElement>(null)
+export function VolumeMeter({ getLevel }: VolumeMeterProps) {
+  const fillRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let raf = 0
-    let display = 0
+    let raf = 0;
+    let display = 0;
     const step = () => {
-      raf = requestAnimationFrame(step)
-      const fill = fillRef.current
+      raf = requestAnimationFrame(step);
+      const fill = fillRef.current;
       if (fill === null) {
-        return
+        return;
       }
-      const level = getLevel()
+      const level = getLevel();
       if (level === null) {
-        display = 0
+        display = 0;
         if (fill.style.display !== 'none') {
-          fill.style.display = 'none'
+          fill.style.display = 'none';
         }
-        return
+        return;
       }
       if (fill.style.display === 'none') {
-        fill.style.display = ''
+        fill.style.display = '';
       }
       // Fast attack, slow release.
-      display = level > display ? level : Math.max(level, display * 0.93)
-      fill.style.setProperty('--vu-level', `${Math.min(1, display) * 100}`)
-    }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
-  }, [getLevel])
+      display = level > display ? level : Math.max(level, display * 0.93);
+      fill.style.setProperty('--vu-level', `${Math.min(1, display) * 100}`);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [getLevel]);
 
   return (
-    <div className={"volume-meter"} aria-hidden={"true"}>
-      <div ref={fillRef} className={"volume-meter-fill"} />
+    <div className={'volume-meter'} aria-hidden={'true'}>
+      <div ref={fillRef} className={'volume-meter-fill'} />
     </div>
-  )
+  );
 }

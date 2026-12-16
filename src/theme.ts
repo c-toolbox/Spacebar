@@ -1,4 +1,4 @@
-import { createTheme } from '@mantine/core'
+import { createTheme } from '@mantine/core';
 
 /**
  * The app recreates a dark, full-viewport sound control, so it is dark-only.
@@ -7,4 +7,4 @@ import { createTheme } from '@mantine/core'
  */
 export const theme = createTheme({
   primaryColor: 'blue'
-})
+});
