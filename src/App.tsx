@@ -560,6 +560,7 @@ function MusicApp({role}: {role: Role}) {
           )}
           <TrackGrid
             tracks={currentPlaylist?.tracks ?? []}
+            groups={currentPlaylist?.groups}
             activeId={playerState.current?.id ?? null}
             loadingId={playerState.isLoading ? (playerState.current?.id ?? null) : null}
             progress={progress}

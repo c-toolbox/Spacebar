@@ -1,5 +1,14 @@
 {
-  "name": "Open Space",
+  "name": "OpenSpace",
+  "groups": [
+    {
+      "title": "Example group",
+      "tracks": ["01.mp3", "02.mp3"]
+    },
+    {
+      "tracks": ["03.mp3"]
+    }
+  ],
   "order": [],
   "tracks": [
     {

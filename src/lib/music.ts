@@ -6,6 +6,7 @@ import type {
   LocalTrack,
   Playlist,
   Track,
+  TrackGroup,
   YouTubeTrack
 } from './types'
 import {
@@ -21,7 +22,8 @@ import {
  * audio file (e.g. `01.mp3` + `01.png`) is used as the track artwork.
  *
  * A playlist folder may contain a `.metafile` (JSON) that determines the
- * structure: display name, track order, per-track titles and sub-chapters.
+ * structure: display name, track groups, track order, per-track titles and
+ * sub-chapters.
  *
  * Vite resolves the globs at build time, so adding a file to the folder is
  * all that is needed to add a track or a whole new playlist.
@@ -59,6 +61,7 @@ const ART_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'] as const
 /** Structure of a playlist's `.metafile` (all fields optional). */
 interface MetaFile {
   name?: unknown
+  groups?: unknown
   order?: unknown
   tracks?: unknown
 }
@@ -67,6 +70,11 @@ interface MetaTrackEntry {
   file?: unknown
   title?: unknown
   chapters?: unknown
+}
+
+interface MetaGroupEntry {
+  title?: unknown
+  tracks?: unknown
 }
 
 function toPosix(path: string): string {
@@ -108,6 +116,39 @@ function asTrackEntries(value: unknown): MetaTrackEntry[] {
         (v): v is MetaTrackEntry => v !== null && typeof v === 'object' && !Array.isArray(v)
       )
     : []
+}
+
+interface ParsedGroup {
+  title?: string
+  files: string[]
+}
+
+/**
+ * Parses the metafile `groups` field ("sub-playlists"): an array of
+ * `{title?, tracks: [file, ...]}` sections. Entries without a usable track
+ * list are skipped.
+ */
+function parseGroups(value: unknown): ParsedGroup[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const groups: ParsedGroup[] = []
+  for (const entry of value) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue
+    }
+    const { title, tracks } = entry as MetaGroupEntry
+    const files = asStringArray(tracks)
+    if (files.length === 0) {
+      continue
+    }
+    const group: ParsedGroup = { files }
+    if (typeof title === 'string' && title !== '') {
+      group.title = title
+    }
+    groups.push(group)
+  }
+  return groups
 }
 
 function parseChapters(value: unknown): Chapter[] | undefined {
@@ -170,21 +211,51 @@ export function discoverLocalPlaylists(): Playlist[] {
     const name =
       typeof meta?.name === 'string' && meta.name !== '' ? meta.name : prettify(folder)
 
-    // Track order: explicit `order` list first, then natural file name.
+    // Track order: groups first (in the order listed in the metafile, tracks
+    // in the order listed within each group), then the remaining tracks —
+    // explicit `order` list first, then natural file name. A file listed in a
+    // group is placed there regardless of `order`; a file listed in several
+    // groups belongs to the first one.
+    const byFile = new Map<string, DiscoveredTrack>()
+    for (const item of discovered) {
+      if (!byFile.has(item.fileName)) {
+        byFile.set(item.fileName, item)
+      }
+    }
+    const metaGroups = parseGroups(meta?.groups)
+    const used = new Set<string>()
+    const grouped = metaGroups.map((group) => {
+      const items: DiscoveredTrack[] = []
+      for (const file of group.files) {
+        if (used.has(file)) {
+          continue
+        }
+        const item = byFile.get(file)
+        if (item === undefined) {
+          continue
+        }
+        used.add(file)
+        items.push(item)
+      }
+      return items
+    })
     const orderIndex = new Map<string, number>()
     asStringArray(meta?.order).forEach((file, index) => {
       if (!orderIndex.has(file)) {
         orderIndex.set(file, index)
       }
     })
-    const ordered = [...discovered].sort((a, b) => {
-      const ia = orderIndex.get(a.fileName) ?? Number.MAX_SAFE_INTEGER
-      const ib = orderIndex.get(b.fileName) ?? Number.MAX_SAFE_INTEGER
-      if (ia !== ib) {
-        return ia - ib
-      }
-      return a.fileName.localeCompare(b.fileName, undefined, { numeric: true })
-    })
+    const rest = discovered
+      .filter((item) => !used.has(item.fileName))
+      .sort((a, b) => {
+        const ia = orderIndex.get(a.fileName) ?? Number.MAX_SAFE_INTEGER
+        const ib = orderIndex.get(b.fileName) ?? Number.MAX_SAFE_INTEGER
+        if (ia !== ib) {
+          return ia - ib
+        }
+        return a.fileName.localeCompare(b.fileName, undefined, { numeric: true })
+      })
+    const ordered = [...grouped.flat(), ...rest]
 
     // Per-track titles and sub-chapters from the metafile.
     const metaByFile = new Map<string, MetaTrackEntry>()
@@ -209,7 +280,23 @@ export function discoverLocalPlaylists(): Playlist[] {
       return next
     })
 
-    playlists.push({ id: `local:${folder}`, name, builtIn: true, tracks })
+    // Display structure for the groups (skips groups without any track).
+    const groups: TrackGroup[] = grouped
+      .map((items, index) => {
+        const group: TrackGroup = { trackIds: items.map((item) => item.track.id) }
+        const title = metaGroups[index]?.title
+        if (title !== undefined) {
+          group.title = title
+        }
+        return group
+      })
+      .filter((group) => group.trackIds.length > 0)
+
+    const playlist: Playlist = { id: `local:${folder}`, name, builtIn: true, tracks }
+    if (groups.length > 0) {
+      playlist.groups = groups
+    }
+    playlists.push(playlist)
   }
 
   return playlists.sort((a, b) => a.name.localeCompare(b.name))

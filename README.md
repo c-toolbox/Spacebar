@@ -10,8 +10,8 @@ files, YouTube videos and direct audio URLs, with crossfading between tracks
 - **Local playlists** — every folder under `src/music/` becomes a playlist;
   audio files inside it become tracks (artwork is matched by file name).
 - **`.metafile` structure** — a playlist folder may contain a JSON
-  `.metafile` that sets the display name, track order, per-track titles and
-  **sub-chapters** (see below).
+  `.metafile` that sets the display name, **track groups** ("sub-playlists"),
+  track order, per-track titles and **sub-chapters** (see below).
 - **YouTube playlist** — videos listed in `src/music/youtube.txt`, played
   through the YouTube IFrame API (loaded lazily on first play). YouTube
   tracks show the video's thumbnail as artwork (tiles, queue and player bar).
@@ -92,6 +92,10 @@ structure. All fields are optional:
 ```json
 {
   "name": "My Album",
+  "groups": [
+    { "title": "Opening act", "tracks": ["02.mp3", "01.mp3"] },
+    { "tracks": ["03.mp3"] }
+  ],
   "order": ["02.mp3", "01.mp3"],
   "tracks": [
     {
@@ -108,8 +112,14 @@ structure. All fields are optional:
 
 - `name` — display name of the playlist (folder name is prettified when
   omitted).
-- `order` — explicit track order by file name; unlisted files follow in
-  natural order.
+- `groups` — sections ("sub-playlists") of tracks, rendered top to bottom in
+  the order listed, each with an optional `title` header. Tracks inside a
+  group appear in the listed order and are placed there regardless of
+  `order`; a track listed in several groups belongs to the first one. Tracks
+  that are not part of any group follow after all groups, in the regular
+  order.
+- `order` — explicit track order by file name for the tracks that are not in
+  any group; unlisted files follow in natural order.
 - `tracks` — per-file overrides: `title` and `chapters` (sub-chapters).
 
 Sub-chapters appear as clickable markers on the seek slider, and the current
@@ -272,7 +282,7 @@ src/
 │   └── usePlayer.ts         # hooks that create/dispose the engines
 └── music/
     ├── openspace/           # the OpenSpace soundtrack (22 tracks + art)
-    ├── openspace/.metafile  # playlist structure (name / order / chapters)
+    ├── openspace/.metafile  # playlist structure (name / groups / order / chapters)
     └── youtube.txt          # YouTube playlist
 data/                        # created at runtime, git-ignored
 ├── settings.json            # player settings
