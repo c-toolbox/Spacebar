@@ -1,7 +1,7 @@
 import type { Settings } from './settings';
 
 /**
- * Client for the OpenSpace Music backend API (settings + custom playlists).
+ * Client for the Spacebar backend API (settings + custom playlists).
  * The same-origin server is provided by the Vite dev server in development
  * and by `npm start` (dist-server) in production.
  *
@@ -11,8 +11,8 @@ import type { Settings } from './settings';
 
 export type Role = 'admin' | 'user';
 
-const AUTH_KEY = 'openspace-music-auth';
-const CREDENTIAL_KEY = 'openspace-music-credential';
+const AUTH_KEY = 'spacebar-auth';
+const CREDENTIAL_KEY = 'spacebar-credential';
 
 /** The role stored by the password gate (or null when locked out). */
 export function storedRole(): Role | null {

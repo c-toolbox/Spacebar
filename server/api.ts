@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
- * OpenSpace Music backend API.
+ * Spacebar backend API.
  *
  * A small JSON-file-backed store for player settings and custom playlists.
  * The same handler runs as Vite dev-server middleware (see vite.config.ts)
@@ -318,7 +318,7 @@ export async function handleApiRequest(
 
     return jsonError(404, 'Not found');
   } catch (error) {
-    console.error('[openspace-music] API error:', error);
+    console.error('[spacebar] API error:', error);
     return jsonError(500, 'Internal server error');
   }
 }

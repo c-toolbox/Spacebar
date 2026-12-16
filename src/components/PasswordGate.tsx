@@ -60,7 +60,7 @@ export function PasswordGate({ password, adminPassword, onSuccess }: PasswordGat
           <LockIcon size={40} />
         </Group>
         <Title order={3} ta={'center'}>
-          OpenSpace Sound Control
+          Spacebar
         </Title>
         <Text c={'dimmed'} ta={'center'} size={'sm'}>
           Enter the password to continue

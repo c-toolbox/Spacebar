@@ -134,5 +134,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`OpenSpace Music running at http://localhost:${PORT}`);
+  console.log(`Spacebar running at http://localhost:${PORT}`);
 });

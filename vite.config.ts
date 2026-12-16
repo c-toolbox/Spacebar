@@ -10,7 +10,7 @@ import { handleApiRequest } from './server/api.js';
  */
 function apiPlugin(): Plugin {
   return {
-    name: 'openspace-music-api',
+    name: 'spacebar-api',
     configureServer(server) {
       // Make non-VITE_ vars from .env (PASSWORD, ADMIN_PASSWORD, ...)
       // available to the API handler, like the production server does.
