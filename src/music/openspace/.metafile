@@ -34,6 +34,11 @@
       ]
     }
   ],
+  "youtube": [
+    {
+      "url": "https://www.youtube.com/watch?v=EsvfptdFXf4"
+    }
+  ],
   "order": [
     "04.mp3",
     "07.mp3"

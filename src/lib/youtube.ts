@@ -113,27 +113,32 @@ export function parseChapters(description: string): Chapter[] {
 }
 
 /**
- * Fetches a video's title via noembed's oEmbed endpoint. Falls back to a
- * generic title when the request fails (offline, blocked, …).
+ * Fetches a video's title via noembed's oEmbed endpoint, falling back to
+ * YouTube's own oEmbed endpoint (useful when noembed is blocked), and to a
+ * generic title when both fail (offline, …).
  */
 export async function fetchYouTubeTitle(videoId: string): Promise<string> {
   const fallback = `YouTube ${videoId}`;
-  try {
-    const url = `https://noembed.com/embed?url=${encodeURIComponent(
-      `https://www.youtube.com/watch?v=${videoId}`
-    )}`;
-    const response = await fetch(url);
-    if (!response.ok) {
-      return fallback;
+  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const endpoints = [
+    `https://noembed.com/embed?url=${encodeURIComponent(watchUrl)}`,
+    `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`
+  ];
+  for (const url of endpoints) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        continue;
+      }
+      const data = (await response.json()) as { title?: string; error?: string };
+      if (typeof data.title === 'string' && data.title !== '') {
+        return data.title;
+      }
+    } catch {
+      // Try the next endpoint.
     }
-    const data = (await response.json()) as { title?: string; error?: string };
-    if (typeof data.title === 'string' && data.title !== '') {
-      return data.title;
-    }
-    return fallback;
-  } catch {
-    return fallback;
   }
+  return fallback;
 }
 
 /**

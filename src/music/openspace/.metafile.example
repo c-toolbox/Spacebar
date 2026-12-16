@@ -1,12 +1,20 @@
 {
   "name": "OpenSpace",
+  "youtube": [
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    {
+      "url": "https://youtu.be/jNQXAC9IVRw",
+      "title": "Example title",
+      "startSeconds": 90
+    }
+  ],
   "groups": [
     {
       "title": "Example group",
       "tracks": ["01.mp3", "02.mp3"]
     },
     {
-      "tracks": ["03.mp3"]
+      "tracks": ["03.mp3", "https://youtu.be/jNQXAC9IVRw"]
     }
   ],
   "order": [],

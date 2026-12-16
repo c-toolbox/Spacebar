@@ -9,7 +9,7 @@ tracks. Built with React, TypeScript and [Mantine](https://mantine.dev).
 - **Local playlists** — every folder under `src/music/` is a playlist; audio
   files inside it are tracks (artwork is matched by file name).
 - **`.metafile`** — optional JSON per playlist folder: display name, track
-  groups, track order, per-track titles and sub-chapters.
+  groups, track order, per-track titles and sub-chapters, and YouTube tracks.
 - **YouTube playlist** — videos listed in `src/music/youtube.txt`, played
   through the YouTube IFrame API; the video thumbnail is used as artwork.
 - **Add tracks at runtime** — paste a YouTube URL or a direct audio URL into
@@ -94,9 +94,13 @@ structure. All fields are optional:
 ```json
 {
   "name": "My Album",
+  "youtube": [
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    { "url": "https://youtu.be/jNQXAC9IVRw", "title": "Live session", "startSeconds": 90 }
+  ],
   "groups": [
     { "title": "Opening act", "tracks": ["02.mp3", "01.mp3"] },
-    { "tracks": ["03.mp3"] }
+    { "tracks": ["03.mp3", "https://youtu.be/jNQXAC9IVRw"] }
   ],
   "order": ["02.mp3", "01.mp3"],
   "tracks": [
@@ -114,12 +118,20 @@ structure. All fields are optional:
 
 - `name` — display name of the playlist (the folder name is prettified when
   omitted).
+- `youtube` — YouTube tracks of the playlist: a URL string, or an object with
+  `url` plus optional `title` and `startSeconds`. The same URL shapes as the
+  header input are supported (`watch?v=`, `youtu.be/`, `shorts/`, `embed/`,
+  `live/`, `?t=` start times). Without a `title`, the video title is fetched
+  at runtime (falls back to `YouTube <id>` when offline). A folder with a
+  `.metafile` but no audio files becomes a playlist of its YouTube tracks.
 - `groups` — sections ("sub-playlists") rendered top to bottom in the order
-  listed, each with an optional `title` header. Tracks inside a group appear
-  in the listed order; a track listed in several groups belongs to the first
-  one. Tracks not in any group follow after all groups.
-- `order` — explicit track order by file name for the tracks not in any group;
-  unlisted files follow in natural order.
+  listed, each with an optional `title` header. `tracks` lists file names and
+  YouTube URLs; tracks inside a group appear in the listed order, and a track
+  listed in several groups belongs to the first one. Tracks not in any group
+  follow after all groups.
+- `order` — explicit track order by file name or YouTube URL for the tracks
+  not in any group; unlisted files follow in natural order, then unlisted
+  YouTube tracks in the order declared in `youtube`.
 - `tracks` — per-file overrides: `title` and `chapters` (sub-chapters).
 
 Sub-chapters appear as clickable markers on the seek slider, and the current
@@ -137,8 +149,8 @@ https://youtu.be/dQw4w9WgXcQ?t=42
 
 Supported shapes: `watch?v=`, `youtu.be/`, `shorts/`, `embed/` and `live/`,
 including `?t=` / `?start=` start times (seconds, `m:ss` or `h:mm:ss`). Titles
-are fetched at runtime via noembed's oEmbed endpoint and fall back to
-`YouTube <id>` when offline.
+are fetched at runtime via noembed's oEmbed endpoint (falling back to
+YouTube's own oEmbed endpoint) and to `YouTube <id>` when offline.
 
 ### Player settings
 

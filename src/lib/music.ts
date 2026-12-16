@@ -12,6 +12,7 @@ import type {
 import {
   fetchYouTubeTitle,
   loadYouTubeTracks,
+  parseYouTubeUrl,
   YOUTUBE_PLAYLIST_NAME,
   youtubeThumbnailUrl
 } from './youtube';
@@ -23,7 +24,9 @@ import {
  *
  * A playlist folder may contain a `.metafile` (JSON) that determines the
  * structure: display name, track groups, track order, per-track titles and
- * sub-chapters.
+ * sub-chapters. The `youtube` field lists YouTube tracks (a URL string or a
+ * `{url, title?, startSeconds?}` object); a folder with a `.metafile` but no
+ * audio files becomes a YouTube-only playlist.
  *
  * Vite resolves the globs at build time, so adding a file to the folder is
  * all that is needed to add a track or a whole new playlist.
@@ -64,6 +67,7 @@ interface MetaFile {
   groups?: unknown;
   order?: unknown;
   tracks?: unknown;
+  youtube?: unknown;
 }
 
 interface MetaTrackEntry {
@@ -123,13 +127,14 @@ function asTrackEntries(value: unknown): MetaTrackEntry[] {
 
 interface ParsedGroup {
   title?: string;
-  files: string[];
+  /** Track references: file names or YouTube URLs. */
+  refs: string[];
 }
 
 /**
  * Parses the metafile `groups` field ("sub-playlists"): an array of
- * `{title?, tracks: [file, ...]}` sections. Entries without a usable track
- * list are skipped.
+ * `{title?, tracks: [ref, ...]}` sections, where each ref is a file name or
+ * a YouTube URL. Entries without a usable track list are skipped.
  */
 function parseGroups(value: unknown): ParsedGroup[] {
   if (!Array.isArray(value)) {
@@ -141,11 +146,11 @@ function parseGroups(value: unknown): ParsedGroup[] {
       continue;
     }
     const { title, tracks } = entry as MetaGroupEntry;
-    const files = asStringArray(tracks);
-    if (files.length === 0) {
+    const refs = asStringArray(tracks);
+    if (refs.length === 0) {
       continue;
     }
-    const group: ParsedGroup = { files };
+    const group: ParsedGroup = { refs };
     if (typeof title === 'string' && title !== '') {
       group.title = title;
     }
@@ -171,10 +176,95 @@ function parseChapters(value: unknown): Chapter[] | undefined {
   return chapters.length > 0 ? chapters : undefined;
 }
 
+interface MetaYouTubeEntry {
+  url?: unknown;
+  title?: unknown;
+  startSeconds?: unknown;
+}
+
+/**
+ * Parses the metafile `youtube` field: a list of YouTube URLs, each either a
+ * plain URL string or a `{url, title?, startSeconds?}` object. Entries that
+ * are not a supported YouTube URL are skipped; a video listed twice is kept
+ * once (the first entry wins). Titles fall back to `YouTube <id>` until
+ * `resolveYouTubeTitles` runs.
+ */
+function parseYouTubeEntries(value: unknown, playlistName: string): YouTubeTrack[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const tracks: YouTubeTrack[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    let url: string | undefined;
+    let title: string | undefined;
+    let startSeconds: number | undefined;
+    if (typeof entry === 'string') {
+      url = entry;
+    } else if (entry !== null && typeof entry === 'object' && !Array.isArray(entry)) {
+      const {
+        url: entryUrl,
+        title: entryTitle,
+        startSeconds: entryStart
+      } = entry as MetaYouTubeEntry;
+      if (typeof entryUrl === 'string') {
+        url = entryUrl;
+      }
+      if (typeof entryTitle === 'string' && entryTitle !== '') {
+        title = entryTitle;
+      }
+      if (typeof entryStart === 'number' && Number.isFinite(entryStart)) {
+        startSeconds = entryStart;
+      }
+    }
+    if (url === undefined) {
+      continue;
+    }
+    const parsed = parseYouTubeUrl(url);
+    if (parsed === null || seen.has(parsed.videoId)) {
+      continue;
+    }
+    seen.add(parsed.videoId);
+    tracks.push({
+      id: `youtube:${parsed.videoId}`,
+      kind: 'youtube',
+      videoId: parsed.videoId,
+      artUrl: youtubeThumbnailUrl(parsed.videoId),
+      startSeconds: startSeconds ?? parsed.startSeconds,
+      title: title ?? `YouTube ${parsed.videoId}`,
+      playlist: playlistName,
+      chapters: []
+    });
+  }
+  return tracks;
+}
+
 interface DiscoveredTrack {
   track: LocalTrack;
   fileName: string;
 }
+
+/** A local audio file of a folder playlist. */
+interface LocalEntry {
+  kind: 'local';
+  track: LocalTrack;
+  /** File name: natural sort, metafile overrides and `groups`/`order` refs. */
+  fileName: string;
+  /** Stable key for `groups`/`order` references. */
+  key: string;
+}
+
+/** A YouTube track declared in the metafile's `youtube` field. */
+interface YouTubeEntry {
+  kind: 'youtube';
+  track: YouTubeTrack;
+  /** Position in the `youtube` list (default order of ungrouped tracks). */
+  declared: number;
+  /** Stable key for `groups`/`order` references. */
+  key: string;
+}
+
+type PlaylistEntry = LocalEntry | YouTubeEntry;
 
 /** Discovers all local playlists from the music folder. */
 export function discoverLocalPlaylists(): Playlist[] {
@@ -208,59 +298,110 @@ export function discoverLocalPlaylists(): Playlist[] {
     }
   }
 
+  // Folders with a `.metafile` are playlists even without audio files (e.g.
+  // a playlist made up of YouTube tracks only).
+  const folders = new Set<string>(byFolder.keys());
+  for (const path of Object.keys(metaFiles)) {
+    const segments = toPosix(path).slice(MUSIC_PREFIX.length).split('/');
+    const [folder, file] = segments;
+    if (
+      segments.length === 2 &&
+      file === '.metafile' &&
+      folder !== undefined &&
+      folder !== ''
+    ) {
+      folders.add(folder);
+    }
+  }
+
   const playlists: Playlist[] = [];
-  for (const [folder, discovered] of byFolder) {
+  for (const folder of folders) {
+    const discovered = byFolder.get(folder) ?? [];
     const meta = parseMetaFile(metaFiles[`../music/${folder}/.metafile`]);
     const name =
       typeof meta?.name === 'string' && meta.name !== '' ? meta.name : prettify(folder);
 
+    const localEntries: LocalEntry[] = discovered.map(({ track, fileName }) => ({
+      kind: 'local',
+      track,
+      fileName,
+      key: `file:${fileName}`
+    }));
+    const youtubeEntries: YouTubeEntry[] = parseYouTubeEntries(meta?.youtube, name).map(
+      (track, index) => ({
+        kind: 'youtube',
+        track,
+        declared: index,
+        key: `yt:${track.videoId}`
+      })
+    );
+    const entries = [...localEntries, ...youtubeEntries];
+
+    // Resolves a `groups`/`order` reference: a file name refers to a local
+    // audio file, anything else is tried as a YouTube URL and matched by
+    // video id against the declared `youtube` entries.
+    const resolveRef = (ref: string): PlaylistEntry | null => {
+      const local = localEntries.find((entry) => entry.fileName === ref);
+      if (local !== undefined) {
+        return local;
+      }
+      const parsed = parseYouTubeUrl(ref);
+      if (parsed !== null) {
+        return (
+          youtubeEntries.find((entry) => entry.track.videoId === parsed.videoId) ?? null
+        );
+      }
+      return null;
+    };
+
     // Track order: groups first (in the order listed in the metafile, tracks
     // in the order listed within each group), then the remaining tracks —
-    // explicit `order` list first, then natural file name. A file listed in a
-    // group is placed there regardless of `order`; a file listed in several
-    // groups belongs to the first one.
-    const byFile = new Map<string, DiscoveredTrack>();
-    for (const item of discovered) {
-      if (!byFile.has(item.fileName)) {
-        byFile.set(item.fileName, item);
-      }
-    }
+    // explicit `order` list first, then unlisted local files in natural file
+    // name order, then unlisted YouTube tracks in declared order. A track
+    // listed in a group is placed there regardless of `order`; a track
+    // listed in several groups belongs to the first one.
     const metaGroups = parseGroups(meta?.groups);
     const used = new Set<string>();
     const grouped = metaGroups.map((group) => {
-      const items: DiscoveredTrack[] = [];
-      for (const file of group.files) {
-        if (used.has(file)) {
+      const items: PlaylistEntry[] = [];
+      for (const ref of group.refs) {
+        const item = resolveRef(ref);
+        if (item === null || used.has(item.key)) {
           continue;
         }
-        const item = byFile.get(file);
-        if (item === undefined) {
-          continue;
-        }
-        used.add(file);
+        used.add(item.key);
         items.push(item);
       }
       return items;
     });
     const orderIndex = new Map<string, number>();
-    asStringArray(meta?.order).forEach((file, index) => {
-      if (!orderIndex.has(file)) {
-        orderIndex.set(file, index);
+    asStringArray(meta?.order).forEach((ref, index) => {
+      const item = resolveRef(ref);
+      if (item !== null && !orderIndex.has(item.key)) {
+        orderIndex.set(item.key, index);
       }
     });
-    const rest = discovered
-      .filter((item) => !used.has(item.fileName))
+    const rest = entries
+      .filter((entry) => !used.has(entry.key))
       .sort((a, b) => {
-        const ia = orderIndex.get(a.fileName) ?? Number.MAX_SAFE_INTEGER;
-        const ib = orderIndex.get(b.fileName) ?? Number.MAX_SAFE_INTEGER;
+        const ia = orderIndex.get(a.key) ?? Number.MAX_SAFE_INTEGER;
+        const ib = orderIndex.get(b.key) ?? Number.MAX_SAFE_INTEGER;
         if (ia !== ib) {
           return ia - ib;
         }
-        return a.fileName.localeCompare(b.fileName, undefined, { numeric: true });
+        if (a.kind === 'local' && b.kind === 'local') {
+          return a.fileName.localeCompare(b.fileName, undefined, { numeric: true });
+        }
+        if (a.kind === 'youtube' && b.kind === 'youtube') {
+          return a.declared - b.declared;
+        }
+        // Unlisted local files come before unlisted YouTube tracks.
+        return a.kind === 'local' ? -1 : 1;
       });
     const ordered = [...grouped.flat(), ...rest];
 
-    // Per-track titles and sub-chapters from the metafile.
+    // Per-track titles and sub-chapters from the metafile (local files only;
+    // YouTube tracks carry their title in the `youtube` entry).
     const metaByFile = new Map<string, MetaTrackEntry>();
     for (const entry of asTrackEntries(meta?.tracks)) {
       if (typeof entry.file === 'string' && !metaByFile.has(entry.file)) {
@@ -268,14 +409,17 @@ export function discoverLocalPlaylists(): Playlist[] {
       }
     }
 
-    const tracks = ordered.map(({ track, fileName }) => {
-      const next: LocalTrack = { ...track, playlist: name };
-      const entry = metaByFile.get(fileName);
-      if (entry !== undefined) {
-        if (typeof entry.title === 'string' && entry.title !== '') {
-          next.title = entry.title;
+    const tracks: Track[] = ordered.map((entry) => {
+      if (entry.kind === 'youtube') {
+        return { ...entry.track, playlist: name };
+      }
+      const next: LocalTrack = { ...entry.track, playlist: name };
+      const override = metaByFile.get(entry.fileName);
+      if (override !== undefined) {
+        if (typeof override.title === 'string' && override.title !== '') {
+          next.title = override.title;
         }
-        const chapters = parseChapters(entry.chapters);
+        const chapters = parseChapters(override.chapters);
         if (chapters !== undefined) {
           next.chapters = chapters;
         }
@@ -295,6 +439,10 @@ export function discoverLocalPlaylists(): Playlist[] {
       })
       .filter((group) => group.trackIds.length > 0);
 
+    // A metafile-only folder with no usable tracks yields no playlist.
+    if (tracks.length === 0) {
+      continue;
+    }
     const playlist: Playlist = { id: `local:${folder}`, name, builtIn: true, tracks };
     if (groups.length > 0) {
       playlist.groups = groups;
@@ -568,26 +716,41 @@ export function addAudioTrack(
   return track;
 }
 
+/** The placeholder title of a YouTube track until its real title is fetched. */
+const PLACEHOLDER_TITLE = /^YouTube [A-Za-z0-9_-]{11}$/;
+
 /**
- * Resolves the real titles of the YouTube playlist (called once at startup).
- * Titles fall back to `YouTube <id>` when offline.
+ * Resolves the real titles of the YouTube tracks that still carry the
+ * `YouTube <id>` placeholder (called once at startup): the built-in YouTube
+ * playlist and the tracks declared in `.metafile`s. Titles fall back to the
+ * placeholder when offline.
  */
 export function resolveYouTubeTitles(): void {
-  const playlist = playlists.find((p) => p.id === YOUTUBE_PLAYLIST_ID);
-  if (playlist === undefined) {
+  const pending = new Map<string, string>();
+  for (const playlist of playlists) {
+    for (const track of playlist.tracks) {
+      if (track.kind === 'youtube' && PLACEHOLDER_TITLE.test(track.title)) {
+        pending.set(track.id, track.videoId);
+      }
+    }
+  }
+  if (pending.size === 0) {
     return;
   }
   void Promise.all(
-    playlist.tracks.map(async (track) => {
-      if (track.kind !== 'youtube') {
-        return track;
-      }
-      return { ...track, title: await fetchYouTubeTitle(track.videoId) };
+    [...pending.entries()].map(async ([trackId, videoId]) => {
+      const title = await fetchYouTubeTitle(videoId);
+      return [trackId, title] as const;
     })
-  ).then((tracks) => {
-    playlists = playlists.map((p) =>
-      p.id === YOUTUBE_PLAYLIST_ID ? { ...p, tracks } : p
-    );
+  ).then((resolved) => {
+    const titles = new Map(resolved);
+    playlists = playlists.map((playlist) => ({
+      ...playlist,
+      tracks: playlist.tracks.map((track) => {
+        const title = titles.get(track.id);
+        return title !== undefined ? { ...track, title } : track;
+      })
+    }));
     refresh();
   });
 }
